@@ -272,8 +272,20 @@ A one-line subject is enough when the reason is obvious.
 
 Releases go through GitHub Actions; the steps and the runtime contract are in [VERSIONING.md](./VERSIONING.md).
 
-**On a pull request or push to `main`:** `ci.yml` checks the pinned contracts and the generated types, typechecks, lints, runs arch-lint, builds both remotes with the isolation check, and runs the tests; then builds both images from the Dockerfile, lints it with Hadolint and runs the smoke script on each (image size, headers, the 404 rule, no source maps, and no operator code in the tenant image or tenant routes in the operator image). It does not push an image.
+**On a pull request or push to `main`:** `ci.yml` runs the same parallel flow as mfe-operator's, once per image (`tenant`, `operator`) where a job builds an image:
 
-**On a `vX.Y.Z` or `vX.Y.Z-*` tag:** `release.yml` validates, requires a matching `## [X.Y.Z]` changelog section, packs both bundles, then builds, scans (Trivy), generates an SBOM and provenance, signs (Cosign) and only then tags each image, and opens one GitHub Release with both manifest entries. The Git tag keeps the `v`; the image tags are `X.Y.Z`, `X.Y`, `X`, and `latest` for a stable release.
+| Job | What it checks |
+|---|---|
+| Validate / Test (`validate-test.yml`) | pinned contracts and generated types, tests with the coverage gate (95% overall, 90% per domain file), typecheck and the build of both remotes with the bundle-isolation scan, and the bundle budget (`npm run budget`) |
+| Validate / Quality (`validate-quality.yml`) | lint, arch-lint, no HTML-escaped operators or CRLF in workflow files, digest-pinned Dockerfile bases, `.dockerignore`, `npm audit` for production dependencies |
+| Build image | Hadolint, then the image build into the cache |
+| Trivy | CRITICAL/HIGH/UNKNOWN CVEs fail the job; SARIF to the Security tab; a CycloneDX SBOM artifact |
+| Smoke tests | image size, headers, the 404 rule, no source maps, and no operator code in the tenant image or tenant routes in the operator image |
+| PR summary | one status comment on the pull request |
+| Push image → GHCR | on `main` only, after all of the above: pushes `ghcr.io/bcbp-solutions-fzc-llc/mfe-billing-<tenant\|operator>` with provenance and SBOM, signs it with Cosign (keyless) and verifies the signature |
+
+There is no browser (Playwright, axe) job yet; it joins as a gate on the push job when the suite exists (audit G-5). Package installs use the workflow's `GITHUB_TOKEN`, so the repository needs read access on each `@bcbp-solutions-fzc-llc` package (Package settings → Manage Actions access); `CI_REPO_READ_TOKEN`, when set, is used for checkout only.
+
+**On a `vX.Y.Z` or `vX.Y.Z-*` tag:** `release.yml` runs the same two validate workflows, requires a matching `## [X.Y.Z]` changelog section, packs both bundles, then builds, scans (Trivy), generates an SBOM and provenance, signs (Cosign) and only then tags each image, and opens one GitHub Release with both manifest entries. The Git tag keeps the `v`; the image tags are `X.Y.Z`, `X.Y`, `X`, and `latest` for a stable release.
 
 Tagging does not deploy. Each remote's manifest entry goes into the environment's manifest after the shell with the matching routes is deployed (handoff §4). Call out a new runtime-config flag (for example `billing.hostedAllowList`), an SDK bump or an nginx change in the pull request so whoever rolls the image updates that environment.

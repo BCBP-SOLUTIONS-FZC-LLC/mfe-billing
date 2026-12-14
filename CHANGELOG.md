@@ -4,6 +4,13 @@ All notable changes are documented here. Format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Changed - 2026-12-14 - CI pipeline modelled on mfe-operator's
+
+- `ci.yml` is now the parallel flow: reusable `validate-test.yml` and `validate-quality.yml`, then image build (Hadolint, buildx cache per image), Trivy, smoke tests, a PR summary comment and, on `main`, push to GHCR with provenance, SBOM and a verified Cosign signature. The image jobs run as a matrix over `tenant` and `operator`. `release.yml` calls the same two validate workflows.
+- Added a bundle budget (`npm run budget`, `.github/scripts/bundle-budget.mjs`) per remote, about 20% over today's sizes, and `npm run test:coverage` (`test:ci` is now that plus the coverage gate).
+- Package installs use `GITHUB_TOKEN`, as mfe-admin does; `CI_REPO_READ_TOKEN` is for checkout only (it gave a 403 on the private packages).
+- Added issue templates and a fuller pull request template.
+
 ### Added - 2026-12-14 - first build of both remotes
 
 - `billing` (tenant) and `billing-operator` remotes from one codebase (`BUILD_TARGET=tenant|operator`), with a bundle-isolation check.
