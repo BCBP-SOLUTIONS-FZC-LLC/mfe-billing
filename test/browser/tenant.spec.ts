@@ -51,7 +51,9 @@ for (const p of PAGES) {
     await expect(h1(page, p.heading)).toBeVisible()
     await settled(page)
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
-    expect(overflow).toBeLessThanOrEqual(0)
+    // Name what sticks out, so a failure on a runner with other fonts says where, not only by how much.
+    const wide = overflow > 0 ? await page.evaluate(() => [...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > document.documentElement.clientWidth).slice(0, 6).map((e) => `${e.tagName.toLowerCase()}.${String(e.className).slice(0, 60)} right=${Math.round(e.getBoundingClientRect().right)}`)) : []
+    expect(overflow, `sticks out: ${wide.join(' | ')}`).toBeLessThanOrEqual(0)
   })
 }
 

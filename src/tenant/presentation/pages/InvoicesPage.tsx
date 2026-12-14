@@ -79,7 +79,7 @@ export function InvoicesPage({ hostedAllowList }: { hostedAllowList?: readonly s
         <h2 id="bc-h" className="text-base font-semibold text-aura-text">{t('invoices.contact')}</h2>
         <Section q={contact}>
           {(c) => editing ? <ContactForm initial={c} onDone={() => { setEditing(false); void qc.invalidateQueries({ queryKey: ['contact', tid] }) }} /> : (
-            <dl className="grid grid-cols-2 gap-1">
+            <dl className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-1 [&>dd]:break-words">
               <dt>{t('contact.name')}</dt><dd>{c.name ?? '—'}</dd>
               <dt>{t('contact.email')}</dt><dd>{c.email ?? '—'}</dd>
               <dt>{t('contact.company')}</dt><dd>{c.company ?? '—'}</dd>

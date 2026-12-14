@@ -34,11 +34,10 @@ LABEL org.opencontainers.image.title="mfe-billing-${BUILD_TARGET}" \
       org.opencontainers.image.revision="${BUILD_VERSION}"
 
 USER 0
-# hadolint ignore=DL3017,DL3018
-RUN apk upgrade --no-cache
 # The base image ships nginx's welcome page. A remote has no document of its own, so a path with no file must be a 404
-# (smoke: "missing things are errors, never an app page"), not that page.
-RUN rm -f /usr/share/nginx/html/index.html /usr/share/nginx/html/50x.html
+# (smoke: "missing things are errors, never an app page"), not that page. One RUN: hadolint DL3059.
+# hadolint ignore=DL3017,DL3018
+RUN apk upgrade --no-cache && rm -f /usr/share/nginx/html/index.html /usr/share/nginx/html/50x.html
 
 COPY nginx/default.conf /etc/nginx/conf.d/default.conf
 COPY nginx/security-headers.conf nginx/document-headers.conf /etc/nginx/
