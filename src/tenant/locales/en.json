@@ -1,13 +1,7 @@
 {
- "nav.usage": "Usage",
- "nav.seats": "Seats",
- "nav.addOns": "Token add-ons",
- "nav.invoices": "Invoices and payment",
- "nav.history": "History",
  "plan.title": "Plan and billing",
  "plan.subscription": "Your subscription",
  "plan.limits": "Your limits",
- "plan.related": "Related pages",
  "plan.changePlan": "Change plan",
  "plan.cancel": "Cancel subscription",
  "plan.resume": "Resume subscription",

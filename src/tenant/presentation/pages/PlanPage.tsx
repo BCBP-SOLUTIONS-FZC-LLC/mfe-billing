@@ -60,12 +60,6 @@ export function PlanPage() {
             )
           }
         </Section>
-        <nav className="flex flex-wrap gap-3" aria-label={t('plan.related')}>
-          <Link className="link" to="/billing/usage">{t('nav.usage')}</Link>
-          <Link className="link" to="/billing/seats">{t('nav.seats')}</Link>
-          <Link className="link" to="/billing/add-ons">{t('nav.addOns')}</Link>
-          <Link className="link" to="/billing/invoices">{t('nav.invoices')}</Link>
-        </nav>
       </section>
       {s && <ChangePlanDialog open={changeOpen} onClose={() => setChangeOpen(false)} sub={s} />}
       {s && <CancelResumeDialogs mode={cancelOpen} onClose={() => setCancelOpen(undefined)} sub={s} />}

@@ -1,0 +1,360 @@
+diff --git a/config/remotes.operator.local.json b/config/remotes.operator.local.json
+index 4dc3d1b..882f692 100644
+--- a/config/remotes.operator.local.json
++++ b/config/remotes.operator.local.json
+@@ -1,3 +1,4 @@
+ {
+-  "operator": { "entry": "http://localhost:5009/remoteEntry.js", "version": "local", "ownerDomain": "iam" }
++  "operator": { "entry": "http://localhost:5009/remoteEntry.js", "version": "local", "ownerDomain": "iam" },
++  "billing-operator": { "entry": "http://localhost:5011/remoteEntry.js", "version": "local", "ownerDomain": "billing" }
+ }
+diff --git a/config/runtime.operator.local.json b/config/runtime.operator.local.json
+index 01d0c93..b39d10b 100644
+--- a/config/runtime.operator.local.json
++++ b/config/runtime.operator.local.json
+@@ -31,7 +31,8 @@
+     "loadTimeoutMs": 10000,
+     "retries": 1,
+     "allowedOrigins": [
+-      "http://localhost:5009"
++      "http://localhost:5009",
++      "http://localhost:5011"
+     ]
+   },
+   "i18n": {
+diff --git a/src/app/routes/App.tsx b/src/app/routes/App.tsx
+index 65b5bfe..1f95e57 100644
+--- a/src/app/routes/App.tsx
++++ b/src/app/routes/App.tsx
+@@ -129,7 +129,6 @@ const SECTIONS: readonly { remote: string; to: string; label: ShellKey; needs?:
+   { remote: DASHBOARD_REMOTE, to: '/dashboard', label: 'app.frame.dashboard' },
+   { remote: TENDERS_REMOTE, to: '/tenders', label: 'app.frame.tenders' },
+   { remote: DRAFTING_REMOTE, to: '/drafting', label: 'app.frame.drafting' },
+-  { remote: BILLING_REMOTE, to: '/billing', label: 'app.frame.billing' },
+   { remote: WORKFLOWS_REMOTE, to: '/workflows', label: 'app.frame.workflows', needs: 'workflows' },
+ ]
+ 
+@@ -346,6 +345,7 @@ function Frame({
+   const mayAdminister = useHasPermission(ADMIN_ENTRY.action, ADMIN_ENTRY.resource)
+   const mayReadWorkflows = useHasPermission(WORKFLOWS_ENTRY.action, WORKFLOWS_ENTRY.resource)
+   const adminSections = useAdminSections()
++  const mayReadBilling = useHasPermission('read', 'billing')
+   const mayManageConnectors = useHasPermission('manage', 'connector-credentials')
+   const topBar = useRef<HTMLDivElement>(null)
+   const sidebar = useRef<HTMLElement>(null)
+@@ -366,6 +366,14 @@ function Frame({
+       return { ...item, current: pathname === item.to || pathname.startsWith(`${item.to}/`) }
+     }),
+   })
++  const billingLink = (): FrameLink => ({
++    ...link(BILLING_REMOTE, '/billing', 'app.frame.billing'),
++    children: ([['plan', '/billing', 'app.frame.billing.plan'], ['usage', '/billing/usage', 'app.frame.billing.usage'], ['seats', '/billing/seats', 'app.frame.billing.seats'], ['addons', '/billing/add-ons', 'app.frame.billing.addons'], ['invoices', '/billing/invoices', 'app.frame.billing.invoices'], ['history', '/billing/history', 'app.frame.billing.history']] as const).map(([id, to, label]) => {
++      const item = link(`${BILLING_REMOTE}.${id}`, to, label)
++      // "Plan" is /billing itself: current only on that exact path, so it is not lit on every sub-page.
++      return { ...item, current: id === 'plan' ? pathname === '/billing' : pathname === to || pathname.startsWith(`${to}/`) }
++    }),
++  })
+   // The Tenders sub-menu (the tabs mfe-tender used to show): "All tenders" is the list and its tender pages,
+   // "Intake inbox" is /tenders/intake.
+   const tendersLink = (s: (typeof SECTIONS)[number]): FrameLink => {
+@@ -418,6 +426,7 @@ function Frame({
+       onDrawerChange={onDrawerChange}
+       links={SECTIONS.filter((s) => remotes.has(s.remote) && (s.needs !== 'workflows' || mayReadWorkflows)).map((s) => (s.remote === TENDERS_REMOTE ? tendersLink(s) : s.remote === DRAFTING_REMOTE ? draftingLink(s) : s.remote === WORKFLOWS_REMOTE ? workflowsLink(s) : link(s.remote, s.to, s.label)))}
+       admin={mayAdminister && remotes.has(ADMIN_REMOTE) ? adminLink() : undefined}
++      billing={mayReadBilling && remotes.has(BILLING_REMOTE) ? billingLink() : undefined}
+       workspace={workspaceName ?? workspace?.slug}
+       onNavigate={(to) => {
+         // Another section mounts its remote anyway; the same section's remote is mounted again.
+diff --git a/src/app/routes/OperatorApp.tsx b/src/app/routes/OperatorApp.tsx
+index 4331cf1..b8b0e86 100644
+--- a/src/app/routes/OperatorApp.tsx
++++ b/src/app/routes/OperatorApp.tsx
+@@ -20,6 +20,13 @@ export const OPERATOR_REMOTE = 'operator'
+ export const SHELL_FRAME_ATTR = 'data-shell-frame'
+ 
+ /** The console's sections: paths inside mfe-operator's own router. */
++const BILLING_SECTIONS: readonly { id: string; to: string; label: ShellKey }[] = [
++  { id: 'billing-operator.shortfalls', to: '/operator/billing/shortfalls', label: 'app.frame.operator.billing.shortfalls' },
++  { id: 'billing-operator.reconciliation', to: '/operator/billing/reconciliation', label: 'app.frame.operator.billing.reconciliation' },
++  { id: 'billing-operator.priceBook', to: '/operator/billing/price-book', label: 'app.frame.operator.billing.priceBook' },
++  { id: 'billing-operator.certifications', to: '/operator/billing/certifications', label: 'app.frame.operator.billing.certifications' },
++  { id: 'billing-operator.reports', to: '/operator/billing/reports', label: 'app.frame.operator.billing.reports' },
++]
+ const OPERATOR_SECTIONS: readonly { id: string; to: string; label: ShellKey }[] = [
+   { id: 'operator.tenants', to: '/operator/tenants', label: 'app.frame.operator.tenants' },
+   { id: 'operator.ownerless', to: '/operator/ownerless', label: 'app.frame.operator.ownerless' },
+@@ -32,6 +39,12 @@ const addressBar = () => window.location.pathname + window.location.search
+ 
+ const within = (pathname: string, to: string) => pathname === to || pathname.startsWith(`${to}/`)
+ 
++function OperatorBilling() {
++  useRouteTemplate('/operator/billing')
++  const text = useShellText()
++  return <RemoteBoundary remote="billing-operator" module="./App" fallback={<div className="p-6">{text('app.loadingBilling')}</div>} />
++}
++
+ function Operator() {
+   useRouteTemplate('/operator')
+   const text = useShellText()
+@@ -85,8 +98,11 @@ function useOperatorFrame({ onVisit }: { onVisit: () => void }) {
+     label: text(s.label),
+     current: within(pathname, s.to) || (s.id === 'operator.tenants' && pathname === '/operator'),
+   }))
++  const billingSections: FrameLink[] = BILLING_SECTIONS.map((s) => ({ id: s.id, to: s.to, href: s.to, label: text(s.label), current: within(pathname, s.to) }))
++  const inBilling = within(pathname, '/operator/billing')
+   const links: FrameLink[] = [
+-    { id: OPERATOR_REMOTE, to: '/operator', href: '/operator', label: text('app.frame.operator.menu'), current: within(pathname, '/operator'), children: sections },
++    { id: OPERATOR_REMOTE, to: '/operator', href: '/operator', label: text('app.frame.operator.menu'), current: within(pathname, '/operator') && !inBilling, children: sections },
++    { id: 'billing-operator', to: '/operator/billing/shortfalls', href: '/operator/billing/shortfalls', label: text('app.frame.operator.billing'), current: inBilling, children: billingSections },
+   ]
+   return { links, collapsed, setCollapsed, drawerOpen, setDrawerOpen, topBar, sidebar, go, user, signOut, text }
+ }
+@@ -112,6 +128,7 @@ function OperatorLayout({ onRouter }: { onRouter: ((navigate: RouterNavigate) =>
+         <AppTopBar user={f.user} onNavigate={f.go} onSignOut={() => void f.signOut()} onToggleSidebar={() => f.setCollapsed(!f.collapsed)} />
+         <div className="remote-slot flex-1" key={visit}>
+           <Routes>
++            <Route path="/operator/billing/*" element={<OperatorBilling />} />
+             <Route path="/operator/*" element={<Operator />} />
+             <Route path="*" element={<Navigate to="/operator" replace />} />
+           </Routes>
+diff --git a/src/domain/rules/permissions.ts b/src/domain/rules/permissions.ts
+index c9b1a79..ea7a62e 100644
+--- a/src/domain/rules/permissions.ts
++++ b/src/domain/rules/permissions.ts
+@@ -38,8 +38,11 @@ const TENDER_ADMIN: readonly Permission[] = [
+   'read:workflows',
+   'start:workflows',
+ ]
++const BILLING_ADMIN: readonly Permission[] = ['read:billing', 'download:invoices', 'manage:subscription']
++const BILLING_OWNER: readonly Permission[] = ['change:plan', 'cancel:subscription', 'manage:payment-method']
+ const TENANT_ADMIN: readonly Permission[] = [
+   ...TENDER_ADMIN,
++  ...BILLING_ADMIN,
+   'manage:members',
+   'manage:sso',
+   'manage:delegation-policy',
+@@ -50,7 +53,7 @@ const TENANT_ADMIN: readonly Permission[] = [
+ ]
+ // The signup owner usually holds tenant_owner without tenant_admin, so the owner gets every admin
+ // right plus the owner-only ones.
+-const TENANT_OWNER: readonly Permission[] = [...TENANT_ADMIN, 'manage:admin-roles', 'manage:tenant-settings']
++const TENANT_OWNER: readonly Permission[] = [...TENANT_ADMIN, 'manage:admin-roles', 'manage:tenant-settings', ...BILLING_OWNER]
+ 
+ export const permissions: Record<Role, readonly Permission[]> = {
+   member: MEMBER,
+@@ -61,7 +64,7 @@ export const permissions: Record<Role, readonly Permission[]> = {
+ 
+ /** IAM's admin grants in this map: the rights mfe-admin's screens (`/admin/*`) are for. */
+ const WORKFLOW_ADMIN: readonly Permission[] = ['manage:workflow-runs', 'manage:workflows', 'manage:connector-credentials']
+-export const ADMIN_PERMISSIONS: readonly Permission[] = TENANT_OWNER.filter((p) => !TENDER_ADMIN.includes(p) && !WORKFLOW_ADMIN.includes(p))
++export const ADMIN_PERMISSIONS: readonly Permission[] = TENANT_OWNER.filter((p) => !TENDER_ADMIN.includes(p) && !WORKFLOW_ADMIN.includes(p) && !BILLING_ADMIN.includes(p) && !BILLING_OWNER.includes(p))
+ 
+ /** What shows the Workflows entry in the sidebar: the designer's read access (a member has none). */
+ export const WORKFLOWS_ENTRY = { action: 'read', resource: 'workflows' } as const
+diff --git a/src/presentation/widgets/AppSidebar.tsx b/src/presentation/widgets/AppSidebar.tsx
+index 063ddcd..2f5daf7 100644
+--- a/src/presentation/widgets/AppSidebar.tsx
++++ b/src/presentation/widgets/AppSidebar.tsx
+@@ -39,6 +39,8 @@ export interface AppSidebarProps {
+   links: readonly FrameLink[]
+   /** The Admin entry point, when the user may administer the workspace and the remote is served. */
+   admin?: FrameLink | undefined
++  /** Plan & Billing, when the user may read billing and the remote is served. */
++  billing?: FrameLink | undefined
+   /** The workspace's name (IAM P-1), else its slug. */
+   workspace?: string | undefined
+   /** Follows a link inside the shell (no page load). */
+@@ -78,6 +80,19 @@ const ICONS: Record<string, (p: { className?: string }) => ReactNode> = {
+   'admin.groupMappings': GroupMappingsIcon,
+   'admin.settings': SettingsIcon,
+   'admin.audit': AuditIcon,
++  billing: SettingsIcon,
++  'billing.plan': TendersListIcon,
++  'billing.usage': AuditIcon,
++  'billing.seats': UsersIcon,
++  'billing.addons': ModulesIcon,
++  'billing.invoices': InboxIcon,
++  'billing.history': AuditIcon,
++  'billing-operator': SettingsIcon,
++  'billing-operator.shortfalls': InboxIcon,
++  'billing-operator.reconciliation': AuditIcon,
++  'billing-operator.priceBook': TendersListIcon,
++  'billing-operator.certifications': UsersIcon,
++  'billing-operator.reports': ModulesIcon,
+   // The operator deployment's menu and its sub-menu (OperatorApp), with existing icons.
+   operator: AdminIcon,
+   'operator.tenants': TendersIcon,
+@@ -111,6 +126,7 @@ const PILL =
+ export function AppSidebar({
+   links,
+   admin,
++  billing,
+   workspace,
+   onNavigate,
+   topBarRef,
+@@ -313,7 +329,7 @@ export function AppSidebar({
+           >
+             {text('app.frame.menu')}
+           </p>
+-          <ul className="space-y-1">{(admin ? [...links, admin] : links).map(item)}</ul>
++          <ul className="space-y-1">{[...links, ...(billing ? [billing] : []), ...(admin ? [admin] : [])].map(item)}</ul>
+         </nav>
+       </aside>
+     </>
+diff --git a/src/shared/i18n/en.json b/src/shared/i18n/en.json
+index 4343289..6cb0d5d 100644
+--- a/src/shared/i18n/en.json
++++ b/src/shared/i18n/en.json
+@@ -28,6 +28,12 @@
+   "app.frame.tenders.intake": "Intake inbox",
+   "app.frame.drafting": "Drafting",
+   "app.frame.billing": "Plan & Billing",
++  "app.frame.billing.plan": "Plan",
++  "app.frame.billing.usage": "Usage",
++  "app.frame.billing.seats": "Seats",
++  "app.frame.billing.addons": "Add-ons",
++  "app.frame.billing.invoices": "Invoices",
++  "app.frame.billing.history": "History",
+   "app.frame.drafting.overview": "Overview",
+   "app.frame.drafting.section": "Section workspace",
+   "app.frame.drafting.generation": "Generation",
+@@ -50,6 +56,12 @@
+   "app.frame.operator.ownerless": "Ownerless",
+   "app.frame.operator.departments": "Departments",
+   "app.frame.operator.plans": "Plans",
++  "app.frame.operator.billing": "Billing",
++  "app.frame.operator.billing.shortfalls": "Shortfalls",
++  "app.frame.operator.billing.reconciliation": "Reconciliation",
++  "app.frame.operator.billing.priceBook": "Price book",
++  "app.frame.operator.billing.certifications": "Certifications",
++  "app.frame.operator.billing.reports": "Reports",
+   "app.frame.sidebar": "Workspace and sections",
+   "app.frame.openMenu": "Open menu",
+   "app.frame.closeMenu": "Close menu",
+diff --git a/test/integration/app.test.tsx b/test/integration/app.test.tsx
+index b7303b8..cc230a2 100644
+--- a/test/integration/app.test.tsx
++++ b/test/integration/app.test.tsx
+@@ -403,6 +403,39 @@ describe('App sidebar (app-chrome handoff, option A)', () => {
+     expect(nav().queryByRole('button', { name: 'Admin' })).toBeNull()
+   })
+ 
++  it('shows Plan & Billing only to a user who may read billing, and only when mfe-billing is served', () => {
++    window.history.replaceState({}, '', '/t/acme/dashboard')
++    const withBilling = new Set([...ALL, 'billing'])
++    const { rerender } = render(<App basename="/t/acme" remotes={withBilling} />)
++    expect(nav().queryByRole('button', { name: 'Plan & Billing' })).toBeNull()
++    expect(permissionAsked).toHaveBeenCalledWith('read:billing')
++    frame.admin = true
++    rerender(<App basename="/t/acme" remotes={withBilling} />)
++    expect(nav().getByRole('button', { name: 'Plan & Billing' })).toHaveAttribute('aria-expanded', 'false')
++    rerender(<App basename="/t/acme" remotes={ALL} />)
++    expect(nav().queryByRole('button', { name: 'Plan & Billing' })).toBeNull()
++  })
++
++  it('draws Plan & Billing\'s pages as a tree while a billing page is open, and marks Plan only on /billing itself', () => {
++    frame.admin = true
++    const remotes = new Set([...ALL, 'billing'])
++    window.history.replaceState({}, '', '/t/acme/billing/seats')
++    const { unmount } = render(<App basename="/t/acme" remotes={remotes} />)
++    expect(nav().getByRole('button', { name: 'Plan & Billing' })).toHaveAttribute('aria-expanded', 'true')
++    expect(nav().getByRole('link', { name: 'Seats' })).toHaveAttribute('href', '/t/acme/billing/seats')
++    expect(nav().getByRole('link', { name: 'Seats' })).toHaveAttribute('aria-current', 'page')
++    expect(nav().getByRole('link', { name: 'Plan' })).toHaveAttribute('href', '/t/acme/billing')
++    expect(nav().getByRole('link', { name: 'Plan' })).not.toHaveAttribute('aria-current')
++    for (const [name, href] of [['Usage', '/billing/usage'], ['Add-ons', '/billing/add-ons'], ['Invoices', '/billing/invoices'], ['History', '/billing/history']]) {
++      expect(nav().getByRole('link', { name: name! })).toHaveAttribute('href', `/t/acme${href}`)
++    }
++    unmount()
++    window.history.replaceState({}, '', '/t/acme/billing')
++    render(<App basename="/t/acme" remotes={remotes} />)
++    expect(nav().getByRole('link', { name: 'Plan' })).toHaveAttribute('aria-current', 'page')
++    expect(nav().getByRole('link', { name: 'Seats' })).not.toHaveAttribute('aria-current')
++  })
++
+   it('draws Admin\'s sections as a tree under it while an admin page is open, and nowhere else', () => {
+     frame.admin = true
+     window.history.replaceState({}, '', '/t/acme/dashboard')
+diff --git a/test/integration/operator.test.tsx b/test/integration/operator.test.tsx
+index 11f06e0..24d6f60 100644
+--- a/test/integration/operator.test.tsx
++++ b/test/integration/operator.test.tsx
+@@ -1,6 +1,6 @@
+ // The operator deployment's path (startOperator): sign-in by click only, no PUB-1, no P-35, no /t/ URL,
+ // the operator remote under /operator, a UI subject for the platform operator.
+-import { act, screen } from '@testing-library/react'
++import { act, screen, within } from '@testing-library/react'
+ import userEvent from '@testing-library/user-event'
+ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+ import type { IdentityProvider, SessionState } from '@bcbp-solutions-fzc-llc/frontend-sdk/auth'
+@@ -113,6 +113,21 @@ describe('operator deployment, signed in', () => {
+     expect(startVersionPolling).toHaveBeenCalledOnce()
+   })
+ 
++  it('mounts the billing remote under /operator/billing and draws a Billing menu beside Operator', async () => {
++    window.history.replaceState({}, '', '/operator/billing/reconciliation')
++    await run(session)
++    expect(screen.getByText(/remote billing-operator \.\/App at \/operator\/billing\/reconciliation/)).toBeInTheDocument()
++    const nav = screen.getByRole('navigation')
++    const billing = within(nav).getByRole('button', { name: 'Billing' })
++    expect(billing).toHaveAttribute('aria-expanded', 'true')
++    for (const [name, to] of [['Shortfalls', 'shortfalls'], ['Reconciliation', 'reconciliation'], ['Price book', 'price-book'], ['Certifications', 'certifications'], ['Reports', 'reports']]) {
++      expect(within(nav).getByRole('link', { name: name! })).toHaveAttribute('href', `/operator/billing/${to}`)
++    }
++    expect(within(nav).getByRole('link', { name: 'Reconciliation' })).toHaveAttribute('aria-current', 'page')
++    // The console's own menu is not lit while a billing page is open.
++    expect(within(nav).getByRole('button', { name: 'Operator' })).toHaveAttribute('aria-expanded', 'false')
++  })
++
+   it('keeps the operator route the user opened', async () => {
+     window.history.replaceState({}, '', '/operator/tenants?tab=trial')
+     await run(session)
+diff --git a/test/unit/dev-platform.test.ts b/test/unit/dev-platform.test.ts
+index 5186232..05a7857 100644
+--- a/test/unit/dev-platform.test.ts
++++ b/test/unit/dev-platform.test.ts
+@@ -62,12 +62,12 @@ afterEach(async () => {
+ })
+ 
+ describe('dev platform middleware', () => {
+-  it('DEV_OPERATOR=1 serves the operator deployment: the operator realm and the operator remote only', async () => {
++  it('DEV_OPERATOR=1 serves the operator deployment: the operator realm and the operator remotes (console and billing)', async () => {
+     vi.stubEnv('DEV_OPERATOR', '1')
+     await start()
+     const runtime = (await get('/config/runtime.json')).json() as { auth: { operatorRealm: string; operatorClientId: string } }
+     expect(runtime.auth).toMatchObject({ operatorRealm: 'bcbp-platform', operatorClientId: 'platform-web' })
+-    expect(Object.keys((await get('/remotes/manifest.json')).json() as object)).toEqual(['operator'])
++    expect(Object.keys((await get('/remotes/manifest.json')).json() as object)).toEqual(['operator', 'billing-operator'])
+   })
+ 
+   it('serves the local runtime config and remote manifest uncached', async () => {
+diff --git a/test/unit/platform-misc.test.tsx b/test/unit/platform-misc.test.tsx
+index 71f43ca..a54c405 100644
+--- a/test/unit/platform-misc.test.tsx
++++ b/test/unit/platform-misc.test.tsx
+@@ -108,11 +108,25 @@ describe('permissions (IAM P-35 roles, §10.4 grants)', () => {
+   it('gives tenant owners everything tenant admins get, plus the owner-only rights', () => {
+     expect(permissions.tenant_owner).toEqual(expect.arrayContaining([...permissions.tenant_admin]))
+     expect(permissions.tenant_owner.filter((p) => !permissions.tenant_admin.includes(p)).sort()).toEqual([
++      'cancel:subscription',
++      'change:plan',
+       'manage:admin-roles',
++      'manage:payment-method',
+       'manage:tenant-settings',
+     ])
+   })
+ 
++  // Billing rights are the Commercial product's, not IAM's: a tenant admin reads billing, an owner also changes it, a
++  // member has none, and none of them is an IAM admin grant (mfe-admin must not treat them as `/admin` access).
++  it('grants billing by role and keeps it out of the IAM admin grants', () => {
++    const billing = ['read:billing', 'download:invoices', 'manage:subscription', 'change:plan', 'cancel:subscription', 'manage:payment-method']
++    expect(permissions.member.filter((p) => billing.includes(p))).toEqual([])
++    expect(permissions.tender_admin.filter((p) => billing.includes(p))).toEqual([])
++    expect(permissions.tenant_admin.filter((p) => billing.includes(p)).sort()).toEqual(['download:invoices', 'manage:subscription', 'read:billing'])
++    expect(permissions.tenant_owner.filter((p) => billing.includes(p)).sort()).toEqual([...billing].sort())
++    for (const p of billing) expect(ADMIN_PERMISSIONS).not.toContain(p)
++  })
++
+   // IAM screen spec v0.1 §4.3 (the UI may grant less than IAM, never more).
+   it.each([
+     ['manage', 'admin-roles', ['tenant_owner']],
