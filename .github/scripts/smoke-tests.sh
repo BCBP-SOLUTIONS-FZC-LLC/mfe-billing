@@ -30,6 +30,10 @@ curl -s "http://127.0.0.1:${PORT}/remoteEntry.js" | head -c 80 | grep -q "__plat
 code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/nope.js")
 [ "${code}" = "404" ] || { echo "::error::a missing script answered ${code}, not 404"; exit 1; }
 
+# A remote has no document: the base image's welcome page must be gone, so a path with no file is a 404, not a page.
+code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/")
+[ "${code}" = "404" ] || { echo "::error::GET / answered ${code}, not 404 (the nginx welcome page is still in the image?)"; exit 1; }
+
 maps=$(docker exec "${CID}" sh -c 'find /usr/share/nginx/html -name "*.map" | wc -l')
 [ "${maps}" = "0" ] || { echo "::error::source maps are in the image"; exit 1; }
 

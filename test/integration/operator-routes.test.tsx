@@ -114,7 +114,7 @@ describe('tenant shell (spec §5.10)', () => {
   it('shows the five tabs, each keeping the slug in its link, and the IAM hand-offs', async () => {
     startPlatform(OPERATOR)
     mount(`/tenants/${TID}/usage?slug=acme`, fakeOps({ ...base, 'directory.find': { id: TID, name: 'Acme', slug: 'acme' }, 'usage.month': { periods: [], corrections: [], sync: [] } }).ops)
-    const nav = await screen.findByRole('tablist', { name: 'Tenant commercial pages' })
+    const nav = await screen.findByRole('navigation', { name: 'Tenant commercial pages' })
     const links = within(nav).getAllByRole('link')
     expect(links.map((l) => l.textContent)).toEqual(['Subscription', 'Invoices and credits', 'Entitlements', 'Token add-ons', 'Usage'])
     for (const l of links) expect(l.getAttribute('href')).toMatch(/\?slug=acme$/)
@@ -126,7 +126,7 @@ describe('tenant shell (spec §5.10)', () => {
   it('a slug with characters that need escaping is escaped in the tab links', async () => {
     startPlatform(OPERATOR)
     mount(`/tenants/${TID}/usage?slug=${encodeURIComponent('a&b=c')}`, fakeOps({ ...base, 'usage.month': { periods: [], corrections: [], sync: [] } }).ops)
-    const nav = await screen.findByRole('tablist')
+    const nav = await screen.findByRole('navigation')
     expect(within(nav).getAllByRole('link')[0]!.getAttribute('href')).toContain('?slug=a%26b%3Dc')
   })
 })

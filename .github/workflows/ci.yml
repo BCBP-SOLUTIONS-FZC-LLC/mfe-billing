@@ -16,8 +16,8 @@
 # audit, supply-chain checks). validate-dependencies (OWASP Dependency-Check, CVSS >= 7) gates push/release
 # too. pr-summary posts a status table on pull_request events.
 #
-# There is no browser (Playwright, axe) job yet: the suite does not exist (docs/audit/lld-gap-2026-12-14.md, G-5).
-# Add it as a `browser` job gating `push`, as mfe-operator has, when it lands.
+# browser runs the Playwright + axe suite (test/browser) in Chromium and WebKit against the harness builds and the local mock,
+# and gates push. Firefox is defined in playwright.config.ts but not run here (it did not launch on the machine it was written on).
 #
 # paths-ignore skips this pipeline for commits that only touch Markdown. A commit that touches both docs and
 # code still runs normally (paths-ignore only skips when EVERY changed file matches).
@@ -256,10 +256,52 @@ jobs:
       - name: Smoke tests
         run: IMAGE=mfe-billing-${{ matrix.target }}:ci BUILD_TARGET=${{ matrix.target }} bash .github/scripts/smoke-tests.sh
 
+  browser:
+    name: Browser tests (Playwright + axe)
+    runs-on: ubuntu-latest
+    needs: [validate-test]
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          token: ${{ secrets.CI_REPO_READ_TOKEN || github.token }}
+
+      - name: Set up Node
+        uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 26
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install browsers
+        run: npx playwright install --with-deps chromium webkit
+
+      - name: Browser tests
+        run: npm run test:browser -- --project=chromium --project=webkit
+
+      - name: Upload report
+        if: failure()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+
   pr-summary:
     name: PR summary
     runs-on: ubuntu-latest
-    needs: [validate-test, validate-quality, validate-dependencies, build-image, trivy, smoke]
+    needs: [validate-test, validate-quality, validate-dependencies, build-image, trivy, smoke, browser]
     if: github.event_name == 'pull_request'
     timeout-minutes: 5
     permissions:
@@ -286,7 +328,7 @@ jobs:
   push:
     name: Push image → GHCR (${{ matrix.target }})
     runs-on: ubuntu-latest
-    needs: [validate-test, trivy, smoke, validate-quality, validate-dependencies]
+    needs: [validate-test, trivy, smoke, validate-quality, validate-dependencies, browser]
     if: github.event_name == 'push'
     timeout-minutes: 25
     strategy:

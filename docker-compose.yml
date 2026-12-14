@@ -1,0 +1,477 @@
+# Local stack for mfe-billing. Three layers, each a compose profile, so a developer starts only what the work needs.
+#
+#   npm run build                              # both remotes into dist/tenant and dist/operator
+#   docker compose up -d                       # CORE: the mock Commercial APIs and the two remotes (no tokens needed)
+#   docker compose --profile auth up -d        # + Keycloak for web-shell (realm tenant-bcbp) and for the operator shell
+#   docker compose --profile services up -d    # + the real Commercial services and their dependencies (see below)
+#
+# CORE (no profile): everything runs from public images and this repo's files.
+#   mock-api         dev/mock-commercial: the Billing, Entitlements and Usage tenant routes and the operator routes, with
+#                    switchable faults (x-mock-fault) and purchases that confirm on their own clock.        :8091
+#   tenant-remote    nginx serving dist/tenant   (container `billing`, mounted by web-shell at /t/:slug/billing/*)  :5010
+#   operator-remote  nginx serving dist/operator (container `billing-operator`, at /operator/billing/*)       :5011
+# web-shell itself runs on the host, as in the sibling repos' stacks (cd ../web-shell && DEV_BILLING_MOCK=http://localhost:8091
+# npm run dev, with the billing patch in docs/handoff applied). 5010 and 5011 are the ports its local manifests allow.
+#
+# AUTH (profile `auth`): the two Keycloaks the shells sign in against, from the realm imports in the sibling repos
+#   keycloak-tenant    realm tenant-bcbp, from ${WEB_SHELL_DIR}/keycloak/import                                 :8080
+#   keycloak-operator  realm bcbp-platform, from ${MFE_OPERATOR_DIR}/dev/keycloak/import                       :8180
+# 8080 is also web-shell's own `npm run keycloak:dev` and mfe-operator's compose: stop those first.
+#
+# SERVICES (profile `services`): the real services behind the mock, for a true end-to-end run. NOT started from this repo:
+#   - the images are private (ghcr.io, `docker login ghcr.io` with read:packages). On 2026-12-14 the GitHub API listed
+#     ghcr.io/bcbp-solutions-fzc-llc/{commercial-billing,commercial-entitlements,commercial-usage-metering,iam-audit-log}
+#     each with a `main` tag; nothing was pulled or run. Environment variables are mapped from each service repo's
+#     .env-example and docker-compose.yml (localhost URLs rewritten to these service names), not from a run;
+#   - the `gateway` (Envoy, dev/gateway/envoy.yaml, generated from the pinned Swagger files) is the one door for browser
+#     traffic: point the shell at it (DEV_BILLING_MOCK=http://localhost:8100). It discards the client's x-tenant-id / x-user-id /
+#     x-tenant-roles and sets them as the services require: x-tenant-id = the path tenant on tenant and per-tenant operator
+#     routes, the nil UUID on platform operator routes, platform_operator in the roles on operator routes (there is no operator
+#     gateway yet, so that identity is a stand-in), and answers 404 for /internal/ and /webhooks/. It validates no token. Its
+#     routing and header behaviour were checked against real Envoy v1.35.0 with stand-in upstreams; the real services behind it
+#     were not run.
+#   - the database and queue bootstrap scripts live in the service repos: clone them next to this one
+#     (COMMERCIAL_BILLING_DIR, COMMERCIAL_USAGE_DIR, COMMERCIAL_ENTITLEMENTS_DIR) or point the variables at them. Two
+#     facts from those repos: Billing's .env-example has FEATURE_TOKEN_ADDONS and OPERATOR_PATH_LIVE false (set true here),
+#     and the Usage service's queues come from its own floci init script, which this file does not mount yet.
+#
+# Ports in use on a typical machine of this team: 8080 (web-shell Keycloak), 8090 (another project's container), 8180
+# (operator Keycloak). Every published port below can be moved with its variable.
+name: mfe-billing
+
+x-nginx: &nginx
+  image: nginxinc/nginx-unprivileged:1.31-alpine
+  restart: unless-stopped
+  healthcheck:
+    test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:8080/healthz | grep -q ok']
+    interval: 5s
+    timeout: 3s
+    retries: 10
+
+services:
+  mock-api:
+    image: node:26-alpine
+    command: ['node', '/app/server.mjs']
+    working_dir: /app
+    environment:
+      MOCK_PORT: '8091'
+    ports:
+      - '${MOCK_API_PORT:-8091}:8091'
+    volumes:
+      - ./dev/mock-commercial:/app:ro
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:8091/api/v1/tenants/11111111-1111-4111-8111-111111111111/usage >/dev/null']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  tenant-remote:
+    <<: *nginx
+    ports:
+      - '${TENANT_PORT:-5010}:8080'
+    volumes:
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./nginx/security-headers.conf:/etc/nginx/security-headers.conf:ro
+      - ./nginx/document-headers.conf:/etc/nginx/document-headers.conf:ro
+      - ./dist/tenant:/usr/share/nginx/html:ro
+
+  operator-remote:
+    <<: *nginx
+    ports:
+      - '${OPERATOR_PORT:-5011}:8080'
+    volumes:
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./nginx/security-headers.conf:/etc/nginx/security-headers.conf:ro
+      - ./nginx/document-headers.conf:/etc/nginx/document-headers.conf:ro
+      - ./dist/operator:/usr/share/nginx/html:ro
+
+  # ---- profile: auth -------------------------------------------------------------------------------------------------
+  keycloak-tenant:
+    profiles: [auth]
+    image: quay.io/keycloak/keycloak:26.8.1
+    command: start-dev --import-realm --http-enabled=true --hostname-strict=false
+    environment: &keycloak-env
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HTTP_PORT: 8080
+      KC_HOSTNAME_STRICT: 'false'
+      KC_HOSTNAME_STRICT_HTTPS: 'false'
+      KC_HEALTH_ENABLED: 'true'
+    ports:
+      - '${KEYCLOAK_TENANT_PORT:-8080}:8080'
+    volumes:
+      - ${WEB_SHELL_DIR:-../web-shell}/keycloak/import:/opt/keycloak/data/import:ro
+      - ${WEB_SHELL_DIR:-../web-shell}/keycloak/themes/bcbp:/opt/keycloak/themes/bcbp:ro
+    restart: unless-stopped
+
+  keycloak-operator:
+    profiles: [auth]
+    image: quay.io/keycloak/keycloak:26.8.1
+    command: start-dev --import-realm --http-enabled=true --hostname-strict=false
+    environment: *keycloak-env
+    ports:
+      - '${KEYCLOAK_OPERATOR_PORT:-8180}:8080'
+    volumes:
+      - ${MFE_OPERATOR_DIR:-../mfe-operator}/dev/keycloak/import:/opt/keycloak/data/import:ro
+      - ${MFE_OPERATOR_DIR:-../mfe-operator}/dev/keycloak/themes/bcbp:/opt/keycloak/themes/bcbp:ro
+    restart: unless-stopped
+
+  # ---- profile: services (unverified from this repo; see the header) -------------------------------------------------
+  postgres:
+    profiles: [services]
+    image: postgres:19-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: devpassword
+      POSTGRES_DB: billing
+      POSTGRES_HOST_AUTH_METHOD: trust
+    ports:
+      - '${POSTGRES_PORT:-5634}:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql
+      - ${COMMERCIAL_BILLING_DIR:-../commercial-billing-service}/scripts/init-db.sql:/docker-entrypoint-initdb.d/10-billing.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d billing']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  valkey:
+    profiles: [services]
+    image: valkey/valkey:9-alpine
+    ports:
+      - '${VALKEY_PORT:-6382}:6379'
+    healthcheck:
+      test: ['CMD', 'valkey-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  floci:
+    profiles: [services]
+    image: floci/floci:2.6.0-compat
+    environment:
+      FLOCI_DEFAULT_REGION: ap-south-1
+      FLOCI_DEFAULT_ACCOUNT_ID: '000000000000'
+      FLOCI_HOSTNAME: floci
+      FLOCI_INIT_HOOKS_TIMEOUT_SECONDS: '90'
+    ports:
+      - '${FLOCI_PORT:-4667}:4566'
+    volumes:
+      - floci_data:/app/data
+      - ${COMMERCIAL_BILLING_DIR:-../commercial-billing-service}/scripts/init-floci.sh:/etc/floci/init/ready.d/init-floci.sh:ro
+      - ${COMMERCIAL_BILLING_DIR:-../commercial-billing-service}/internal/adapters/eventbus/schemas:/etc/floci/init/schemas:ro
+
+  stripe-mock:
+    profiles: [services]
+    image: stripe/stripe-mock:latest
+    ports:
+      - '${STRIPE_MOCK_PORT:-12111}:12111'
+
+  # The plan catalogue Entitlements reads, as a stub (the real iam-catalog-admin needs its own database and OpenBao).
+  catalog-stub:
+    profiles: [services]
+    image: wiremock/wiremock:3.13.2
+    ports:
+      - '${CATALOG_STUB_PORT:-8089}:8080'
+
+  org-membership:
+    profiles: [services]
+    image: ghcr.io/bcbp-solutions-fzc-llc/iam-org-membership:main
+    platform: linux/amd64
+    environment:
+      APP_ENV: dev
+      APP_NAME: iam-org-membership
+      APP_PORT: '8080'
+      DATABASE_URL: postgres://org_membership_app:devpassword@postgres:5432/org_membership?sslmode=disable
+      MIGRATION_DATABASE_URL: postgres://org_membership_app:devpassword@postgres:5432/org_membership?sslmode=disable
+      SYSTEM_DATABASE_URL: postgres://org_membership_app:devpassword@postgres:5432/org_membership?sslmode=disable
+      VALKEY_URL: valkey:6379
+      AWS_REGION: ap-south-1
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_ENDPOINT_URL: http://floci:4566
+      CATALOG_ADMIN_BASE_URL: http://catalog-stub:8080
+      RUN_MIGRATIONS: 'true'
+    ports:
+      - '${ORG_MEMBERSHIP_PORT:-8083}:8080'
+    depends_on:
+      postgres: { condition: service_healthy }
+      valkey: { condition: service_healthy }
+      floci: { condition: service_started }
+
+  # Both env blocks are copied from the services' own compose files (billing's audit-log and the entitlements repo's app),
+  # with their Postgres roles replaced by the ones Billing's init-db.sql creates (audit_app, entitlements_app).
+  audit-log:
+    profiles: [services]
+    image: ghcr.io/bcbp-solutions-fzc-llc/iam-audit-log:main
+    platform: linux/amd64
+    environment:
+      APP_ENV: dev
+      SERVICE_NAME: iam-audit-log
+      OBSERVABILITY_DOMAIN: iam
+      APP_PORT: '8088'
+      METRICS_PORT: '9194'
+      PG_HOST: postgres
+      PG_PORT: '5432'
+      PG_USER: audit_app
+      PG_PASSWORD: devpassword
+      PG_DBNAME: audit_log
+      PG_SSLMODE: disable
+      PG_MAX_CONNS: '10'
+      PG_BOUNCER_MODE: 'false'
+      DATABASE_URL: postgres://audit_app:devpassword@postgres:5432/audit_log?sslmode=disable
+      MIGRATION_DATABASE_URL: postgres://audit_app:devpassword@postgres:5432/audit_log?sslmode=disable
+      AWS_REGION: ap-south-1
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_ENDPOINT_URL: http://floci:4566
+      RUN_MIGRATIONS: 'true'
+      LOG_LEVEL: info
+    ports:
+      - '${AUDIT_LOG_PORT:-8084}:8088'
+    depends_on:
+      postgres: { condition: service_healthy }
+      floci: { condition: service_healthy }
+
+  # Entitlements needs its own floci too: its Glue registry and schema come from ITS init script, which the shared (Billing)
+  # floci does not run. Found by running the image: "panic: init entitlements glue codec ... is it registered?".
+  entitlements-floci:
+    profiles: [services]
+    image: floci/floci:2.6.0-compat
+    environment:
+      FLOCI_DEFAULT_REGION: ap-south-1
+      FLOCI_DEFAULT_ACCOUNT_ID: '000000000000'
+      FLOCI_HOSTNAME: entitlements-floci
+      FLOCI_INIT_HOOKS_TIMEOUT_SECONDS: '90'
+    ports:
+      - '${ENTITLEMENTS_FLOCI_PORT:-4569}:4566'
+    volumes:
+      - entitlements_floci_data:/app/data
+      - ${COMMERCIAL_ENTITLEMENTS_DIR:-../commercial-entitlements-service}/scripts/init-floci.sh:/etc/floci/init/ready.d/init-floci.sh:ro
+      - ${COMMERCIAL_ENTITLEMENTS_DIR:-../commercial-entitlements-service}/internal/adapter/outbound/eventbus/schemas:/etc/floci/init/schemas:ro
+    healthcheck:
+      test: ['CMD', 'aws', '--region', 'ap-south-1', 'glue', 'get-schema', '--schema-id', 'RegistryName=commercial-entitlements-events,SchemaName=tenant_entitlements_changed']
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 15s
+
+  entitlements:
+    profiles: [services]
+    image: ${ENTITLEMENTS_SERVICE_IMAGE:-ghcr.io/bcbp-solutions-fzc-llc/commercial-entitlements:main}
+    platform: linux/amd64
+    environment:
+      APP_ENV: dev
+      APP_NAME: commercial-entitlements
+      APP_PORT: '8080'
+      METRICS_PORT: '9090'
+      OBSERVABILITY_DOMAIN: commercial
+      PG_HOST: postgres
+      PG_PORT: '5432'
+      PG_USER: entitlements_app
+      PG_PASSWORD: devpassword
+      PG_DBNAME: commercial_entitlements
+      PG_SSLMODE: disable
+      PG_MAX_CONNS: '20'
+      PG_MIN_CONNS: '0'
+      PG_BOUNCER_MODE: 'false'
+      DATABASE_URL: postgres://entitlements_app:devpassword@postgres:5432/commercial_entitlements?sslmode=disable
+      MIGRATION_DATABASE_URL: postgres://entitlements_app:devpassword@postgres:5432/commercial_entitlements?sslmode=disable
+      SYSTEM_DATABASE_URL: postgres://entitlements_app:devpassword@postgres:5432/commercial_entitlements?sslmode=disable
+      VALKEY_URL: valkey:6379
+      SNS_TOPIC_ENTITLEMENTS_ARN: arn:aws:sns:ap-south-1:000000000000:entitlement-events
+      SQS_BILLING_ENTITLEMENTS_QUEUE_URL: http://entitlements-floci:4566/000000000000/billing-entitlements-q
+      SQS_TENANT_ENTITLEMENTS_QUEUE_URL: http://entitlements-floci:4566/000000000000/tenant-entitlements-q
+      SQS_CATALOG_ENTITLEMENTS_QUEUE_URL: http://entitlements-floci:4566/000000000000/catalog-entitlements-q
+      SQS_MEMBERSHIP_ENTITLEMENTS_QUEUE_URL: http://entitlements-floci:4566/000000000000/membership-entitlements-q
+      AWS_REGION: ap-south-1
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_ENDPOINT_URL: http://entitlements-floci:4566
+      GLUE_REGISTRY_ENTITLEMENTS_NAME: commercial-entitlements-events
+      GLUE_REGISTRY_ENTITLEMENTS_ARN: arn:aws:glue:ap-south-1:000000000000:registry/commercial-entitlements-events
+      IAM_CATALOG_BASE_URL: http://catalog-stub:8080
+      IAM_ORG_BASE_URL: http://org-membership:8080
+      AUDIT_LOG_BASE_URL: http://audit-log:8088
+      RUN_MIGRATIONS: 'true'
+    ports:
+      - '${ENTITLEMENTS_PORT:-8280}:8080'
+    depends_on:
+      postgres: { condition: service_healthy }
+      valkey: { condition: service_healthy }
+      entitlements-floci: { condition: service_healthy }
+      audit-log: { condition: service_started }
+
+  # Usage & Metering (repo commercial-usage-metering-service) has its own Postgres and floci, as in its own compose: its init
+  # scripts assume a database called `usage` and read their Glue schemas from /etc/floci/init/schemas, which Billing's floci
+  # also uses. Consequence: events do not cross between Usage and the other services here (separate floci instances).
+  usage-postgres:
+    profiles: [services]
+    image: postgres:19-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: devpassword
+      POSTGRES_DB: usage
+    ports:
+      - '${USAGE_POSTGRES_PORT:-5437}:5432'
+    volumes:
+      - usage_postgres_data:/var/lib/postgresql
+      - ${COMMERCIAL_USAGE_DIR:-../commercial-usage-metering-service}/scripts/init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d usage']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  usage-floci:
+    profiles: [services]
+    image: floci/floci:2.6.0-compat
+    environment:
+      FLOCI_DEFAULT_REGION: ap-south-1
+      FLOCI_DEFAULT_ACCOUNT_ID: '000000000000'
+      FLOCI_HOSTNAME: usage-floci
+      FLOCI_INIT_HOOKS_TIMEOUT_SECONDS: '90'
+    ports:
+      - '${USAGE_FLOCI_PORT:-4571}:4566'
+    volumes:
+      - usage_floci_data:/app/data
+      - ${COMMERCIAL_USAGE_DIR:-../commercial-usage-metering-service}/scripts/init-floci.sh:/etc/floci/init/ready.d/init-floci.sh:ro
+      - ${COMMERCIAL_USAGE_DIR:-../commercial-usage-metering-service}/internal/adapter/outbound/eventbus/schemas:/etc/floci/init/schemas:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'curl -sf http://localhost:4566/_floci/health || exit 1']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  # One-shot schema migration: the image ships /migrate next to /server and the server does NOT migrate on start (it logs
+  # "relation outbox_events does not exist" and fails its audit probe). Found by running the image on 2026-12-14.
+  usage-migrate:
+    profiles: [services]
+    image: ${USAGE_SERVICE_IMAGE:-ghcr.io/bcbp-solutions-fzc-llc/commercial-usage-metering:main}
+    platform: linux/amd64
+    entrypoint: ['/migrate']
+    environment:
+      APP_ENV: dev
+      SERVICE_NAME: commercial-usage-metering
+      MIGRATION_DATABASE_URL: postgres://usage_migrate:devpassword@usage-postgres:5432/usage?sslmode=disable
+    depends_on:
+      usage-postgres: { condition: service_healthy }
+    restart: 'no'
+
+  usage-metering:
+    profiles: [services]
+    image: ${USAGE_SERVICE_IMAGE:-ghcr.io/bcbp-solutions-fzc-llc/commercial-usage-metering:main}
+    platform: linux/amd64
+    environment:
+      APP_ENV: dev
+      SERVICE_NAME: commercial-usage-metering
+      HTTP_PORT: '8080'
+      METRICS_PORT: '9090'
+      DATABASE_URL: postgres://usage_app:devpassword@usage-postgres:5432/usage?sslmode=disable
+      DATABASE_SYSTEM_URL: postgres://usage_system:devpassword@usage-postgres:5432/usage?sslmode=disable
+      MIGRATION_DATABASE_URL: postgres://usage_migrate:devpassword@usage-postgres:5432/usage?sslmode=disable
+      VALKEY_URL: valkey:6379
+      AWS_REGION: ap-south-1
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_ENDPOINT_URL: http://usage-floci:4566
+      SNS_TOPIC_USAGE_EVENTS_ARN: arn:aws:sns:ap-south-1:000000000000:usage-events
+      GLUE_REGISTRY: usage-events
+      GATEWAY_USAGE_QUEUE_URL: http://usage-floci:4566/000000000000/gateway-usage-q
+      ENTITLEMENT_USAGE_QUEUE_URL: http://usage-floci:4566/000000000000/entitlement-usage-q
+      TENANT_USAGE_QUEUE_URL: http://usage-floci:4566/000000000000/tenant-usage-q
+      MEMBERSHIP_USAGE_QUEUE_URL: http://usage-floci:4566/000000000000/membership-usage-q
+      ENTITLEMENTS_BASE_URL: http://entitlements:8080
+      ENTITLEMENTS_SERVICE_TOKEN: local # dev only: bypasses mTLS (its .env-example)
+      AUDIT_LOG_BASE_URL: http://audit-log:8088
+    ports:
+      - '${USAGE_PORT:-8085}:8080'
+    depends_on:
+      usage-migrate: { condition: service_completed_successfully }
+      usage-floci: { condition: service_healthy }
+      valkey: { condition: service_healthy }
+
+  billing:
+    profiles: [services]
+    image: ${BILLING_SERVICE_IMAGE:-ghcr.io/bcbp-solutions-fzc-llc/commercial-billing:main}
+    platform: linux/amd64
+    environment:
+      APP_ENV: dev
+      APP_PORT: '8080'
+      METRICS_PORT: '9190'
+      PG_HOST: postgres
+      PG_PORT: '5432'
+      PG_DBNAME: billing
+      PG_USER: billing_app
+      PG_PASSWORD: devpassword
+      PG_SSLMODE: disable
+      PG_BOUNCER_MODE: 'false'
+      PG_SYSTEM_USER: billing_system
+      PG_SYSTEM_PASSWORD: devpassword
+      PG_AUDIT_DRAINER_USER: billing_audit_drainer
+      PG_AUDIT_DRAINER_PASSWORD: devpassword
+      MIGRATION_DATABASE_URL: postgres://billing_migrator:devpassword@postgres:5432/billing?sslmode=disable
+      RUN_MIGRATIONS: 'true'
+      AWS_REGION: ap-south-1
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_ENDPOINT_URL: http://floci:4566
+      SNS_BILLING_EVENTS_TOPIC_ARN: arn:aws:sns:ap-south-1:000000000000:billing-events
+      SQS_TENANT_BILLING_QUEUE_URL: http://floci:4566/000000000000/tenant-billing-q
+      SQS_USAGE_BILLING_QUEUE_URL: http://floci:4566/000000000000/usage-billing-q
+      USAGE_BILLING_CONSUMER_ENABLED: 'true'
+      STRIPE_BASE_URL: http://stripe-mock:12111
+      STRIPE_API_KEY: rk_test_local
+      STRIPE_WEBHOOK_SECRETS: whsec_local
+      TENANT_APP_BASE_URL: http://localhost:5001
+      CORE_BASE_URL: http://org-membership:8080
+      ENTITLEMENTS_BASE_URL: http://entitlements:8080
+      ENTITLEMENTS_SERVICE_TOKEN: local # dev only: bypasses mTLS
+      AUDIT_LOG_BASE_URL: http://audit-log:8088
+      AUDIT_SOURCE_SERVICE: commercial-billing
+      AUDIT_CALLER_DOMAIN: commercial
+      # The switches the screens react to (its .env-example defaults are false for the first two): with them off the
+      # token add-ons and the operator routes answer 404 and the UI shows its feature-off states.
+      FEATURE_SEAT_PURCHASE: 'true'
+      FEATURE_TOKEN_ADDONS: '${FEATURE_TOKEN_ADDONS:-true}'
+      OPERATOR_PATH_LIVE: '${OPERATOR_PATH_LIVE:-true}'
+    ports:
+      - '${BILLING_PORT:-8281}:8080'
+    depends_on:
+      postgres: { condition: service_healthy }
+      stripe-mock: { condition: service_started }
+      entitlements: { condition: service_started }
+      usage-metering: { condition: service_started }
+
+  gateway:
+    profiles: [services]
+    image: envoyproxy/envoy:v1.35.0
+    command: ['-c', '/etc/envoy/envoy.yaml']
+    environment:
+      # The dev identity the gateway sets (the tenant id is NOT here: it is the path's, as the services require). Roles are the
+      # comma-joined list the services read: tenant routes get GATEWAY_TENANT_ROLES, operator routes GATEWAY_OPERATOR_ROLES
+      # (the services need platform_operator in it; Billing's certification approval also needs pci_owner_reviewer, from a
+      # different user than the submitter). x-user-id must be a UUID.
+      GATEWAY_USER_ID: ${GATEWAY_USER_ID:-4da18bde-7244-47ac-986c-665cd42caaaa}
+      GATEWAY_TENANT_ROLES: ${GATEWAY_TENANT_ROLES:-tenant_owner}
+      GATEWAY_OPERATOR_ROLES: ${GATEWAY_OPERATOR_ROLES:-offline_access,platform_operator}
+    ports:
+      - '${GATEWAY_PORT:-8100}:8088'
+    volumes:
+      - ./dev/gateway/envoy.yaml:/etc/envoy/envoy.yaml:ro
+    depends_on:
+      billing: { condition: service_started }
+      entitlements: { condition: service_started }
+      usage-metering: { condition: service_started }
+      org-membership: { condition: service_started }
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  floci_data:
+  usage_postgres_data:
+  usage_floci_data:
+  entitlements_floci_data:

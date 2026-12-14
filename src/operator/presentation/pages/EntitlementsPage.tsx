@@ -41,7 +41,7 @@ export function EntitlementsPage() {
               <dt>{t('op.ent.version')}</dt><dd>{e.version}</dd>
               <dt>{t('limit.modelTier')}</dt><dd>{e.model_tier}</dd>
               {KEYS.map((k) => <><dt key={`${k}-l`}>{k}</dt><dd key={`${k}-v`}>{e.limits?.[k]?.value ?? t('meter.unlimited')}{e.limits?.[k]?.addon_balance ? ` (+${e.limits[k]?.addon_balance})` : ''}</dd></>)}
-              <dt>flags</dt><dd>{(e.feature_flags ?? []).join(', ') || '—'}</dd>
+              <dt>{t('op.ent.flags')}</dt><dd>{(e.feature_flags ?? []).join(', ') || '—'}</dd>
             </dl>
           )}
         </Section>

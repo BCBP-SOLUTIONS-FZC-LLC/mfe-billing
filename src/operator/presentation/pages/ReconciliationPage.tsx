@@ -63,7 +63,7 @@ export function ReconciliationPage() {
           run={(v, reason, key) => ops.usage.startRecon({ month: v.month ?? '', provider: v.provider ?? '', source_kind: asEnum(v.kind), source_ref: v.ref ?? '', reason }, key)}
           onDone={(r) => { if (r.run_id) usageRuns.started(r.run_id) }} />
         <RunPicker name="recon-usage" runs={usageRuns} load={(id) => ops.usage.getRecon(id)} render={(r: { status?: string; totals?: { delta_tokens?: number; delta_pct?: number }; findings?: { key?: string; delta_tokens?: number; over_threshold?: boolean }[] }) => (
-          <div><p>{r.status} · Δ {r.totals?.delta_tokens} ({r.totals?.delta_pct}%)</p><ul>{(r.findings ?? []).map((f, i) => <li key={i}>{f.key} · {f.delta_tokens}{f.over_threshold ? ' · over threshold' : ''}</li>)}</ul></div>
+          <div><p>{t('op.recon.deltaLine', { status: r.status ?? '', tokens: String(r.totals?.delta_tokens ?? ''), pct: String(r.totals?.delta_pct ?? '') })}</p><ul>{(r.findings ?? []).map((f, i) => <li key={i}>{f.key} · {f.delta_tokens}{f.over_threshold ? ` · ${t('op.recon.overThreshold')}` : ''}</li>)}</ul></div>
         )} />
       </section>
     </div>

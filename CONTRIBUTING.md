@@ -41,6 +41,8 @@ In web-shell, add `billing` (and, for `DEV_OPERATOR=1`, `billing-operator`) to `
 
 `dev/mock-commercial` is a development aid, not a contract. Its faults (`x-mock-fault: token-packs-off | not-metered | no-entitlements | preview-stale | timeout | server-error | past-due | cancelled | read-only`) are listed in its README. Operator routes are not mocked.
 
+`docker compose up -d` starts the mock API and both remotes from `dist/` (`npm run build` first); `--profile auth` adds the two Keycloaks and `--profile services` the real services behind an Envoy gateway on :8100 (`dev/gateway/envoy.yaml`, generated from the Swagger files: `npm run gateway:gen`; the header of `docker-compose.yml` says what is and is not verified).
+
 Local ports: `billing` **5010**, `billing-operator` **5011**, mock services **8090**, shell **5001**. The images listen on **8080**.
 
 ## Project layout
@@ -54,7 +56,7 @@ contracts/     pinned swagger.json for Billing, Entitlements, Usage & Metering
 scripts/       gen-api-types.mjs, contracts.mjs
 config/        remote-manifest-entry.mjs, runtime.local.json
 dev/           mock-commercial/
-test/          unit/, contract/, integration/, fixtures/
+test/          unit/ (incl. architecture/), contract/, integration/, e2e/, smoke/, browser/, fixtures/
 docs/          lld/, prompts/, handoff/, adr/, runbooks/
 .github/       workflows/ (ci, release, changelog-check), scripts/
 ```
@@ -140,11 +142,16 @@ Change all three `@bcbp-solutions-fzc-llc/*` packages to one exact version, run 
 | Unit | `test/unit/` | Pure code: money, hosted URLs, idempotency, the tracker table, poll plans and `startPolling` with a fake clock, rules, error mapping, operator rules, catalogues |
 | Contract | `test/contract/` | Every adapter's URL shape, tenant id and idempotency key against a recording client; mapper tolerance and what mappers drop |
 | Integration | `test/integration/` | Real pages and dialogs with the **real adapters** over `mockApi`; read-only, feature-off, unknown outcome, activation |
-| Browser | not yet | Playwright and axe, and the shell-mount cases (WS-COM-13), are planned |
+| End to end | `test/e2e/` | The real tenant and operator apps (router, adapters, SDK client) over **real HTTP** to the local mock (`test/fixtures/mockServer.ts` starts `dev/mock-commercial` on a free port): every page, buy seats to "in force", cancel and resume, a plan change, a contact edit, faults, read-only, the operator shortfall resolve |
+| Architecture | `test/unit/architecture/rules.test.ts` | Reads `src/`: no card data, identity headers, raw storage, console, innerHTML or eval; remotes never name each other's routes; message catalogue has no missing or unused key; no hard-coded words in JSX |
+| Smoke | `test/smoke/` | `npm run test:smoke` against a served remote (`SMOKE_BASE_URL`, `SMOKE_TARGET=tenant\|operator`): the container, manifest integrity, hashed chunks, 404 rules, headers. Run it against the **images**, not a `dist/` mount (the mount has source maps) |
+| Browser | `test/browser/` | Playwright + axe-core (WCAG 2.1 A/AA) against the harness builds and the mock: every page in light and dark, 360 px, faults, buy seats, deep routes, remote isolation. `npm run test:browser` (Chromium and WebKit run in CI; Firefox is defined but did not launch where it was written) |
 
 ```bash
 npm test                              # everything
-npm run test:unit | test:contract | test:integration
+npm run test:unit | test:contract | test:integration | test:e2e
+npm run test:browser                  # Playwright + axe (npm run test:browser:install once)
+SMOKE_BASE_URL=http://127.0.0.1:18080 SMOKE_TARGET=tenant npm run test:smoke   # after `docker run -p 127.0.0.1:18080:8080 <image>`
 npx rstest run test/unit/rules.test.ts
 npx rstest run test/integration/tenant-pages.test.tsx -t "stale"
 ```
@@ -154,6 +161,8 @@ npx rstest run test/integration/tenant-pages.test.tsx -t "stale"
 Change these only when the contract changes on purpose, and update ARCHITECTURE.md and VERSIONING.md in the same pull request.
 
 - **`test/contract/adapters.test.ts`**: every tenant URL starts `/v1/tenants/:id/` with the session tenant and never an operator, `/internal/` or `/webhooks/` route; every operator URL starts `/v1/operator/`; every route the spec marks "key required" sends the key.
+- **`test/contract/mock-vs-swagger.test.ts`**: every browser-facing operation in the pinned Swagger files is answered by the mock, or listed there as knowingly unmocked.
+- **`test/unit/architecture/rules.test.ts`**: the source-tree rules above.
 - **`test/unit/tracker.test.ts`**: the purchase state table, including that a confirmed purchase never offers to pay in any state.
 - **`test/unit/hosted.test.ts`**: the redirect allow-list (http, `javascript:`, userinfo tricks, lookalike hosts, ports).
 - **`test/unit/rules.test.ts`**: actions only from `actions_available`; read-only disables all but Reactivate; activation per purchase kind.
@@ -285,7 +294,7 @@ Releases go through GitHub Actions; the steps and the runtime contract are in [V
 | PR summary | one status comment on the pull request |
 | Push image → GHCR | on `main` only, after all of the above (including the OWASP check): pushes `ghcr.io/bcbp-solutions-fzc-llc/mfe-billing-<tenant\|operator>` with provenance and SBOM, signs it with Cosign (keyless) and verifies the signature |
 
-There is no browser (Playwright, axe) job yet; it joins as a gate on the push job when the suite exists (audit G-5). Package installs use the workflow's `GITHUB_TOKEN`, so the repository needs read access on each `@bcbp-solutions-fzc-llc` package (Package settings → Manage Actions access); `CI_REPO_READ_TOKEN`, when set, is used for checkout only.
+The `browser` job (Playwright + axe in Chromium and WebKit) gates the push job. Package installs use the workflow's `GITHUB_TOKEN`, so the repository needs read access on each `@bcbp-solutions-fzc-llc` package (Package settings → Manage Actions access); `CI_REPO_READ_TOKEN`, when set, is used for checkout only.
 
 **On a `vX.Y.Z` or `vX.Y.Z-*` tag:** `release.yml` runs the same three validate workflows, requires a matching `## [X.Y.Z]` changelog section, packs both bundles, then builds, scans (Trivy), generates an SBOM and provenance, signs (Cosign) and only then tags each image, and opens one GitHub Release with both manifest entries. The Git tag keeps the `v`; the image tags are `X.Y.Z`, `X.Y`, `X`, and `latest` for a stable release.
 

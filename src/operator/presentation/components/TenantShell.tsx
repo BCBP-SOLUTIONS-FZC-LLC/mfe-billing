@@ -22,7 +22,7 @@ export function TenantShell() {
   const tenant = fromState ?? q.data ?? undefined
   if (!valid) return <p role="alert" className="p-4">{t('op.badTenantId')}</p>
   const qs = slug ? `?slug=${encodeURIComponent(slug)}` : ''
-  const tab = (to: string, label: string) => <NavLink key={to} to={`${to}${qs}`} className={({ isActive }) => `tab ${isActive ? 'tab-active' : ''}`}>{label}</NavLink>
+  const tab = (to: string, label: string) => <NavLink key={to} to={`${to}${qs}`} className={({ isActive }) => `tab ${isActive ? 'tab-active' : 'text-aura-muted'}`}>{label}</NavLink>
   return (
     <TenantContext.Provider value={{ tenantId, tenant, writesEnabled: tenant !== undefined }}>
       <header className="space-y-2 pb-4">
@@ -33,7 +33,7 @@ export function TenantShell() {
           <button type="button" className="link" onClick={() => navigate('operator', `/operator/tenants/${tenantId}/flags`)}>{t('op.iamFlags')}</button> ·{' '}
           <button type="button" className="link" onClick={() => navigate('operator', `/operator/tenants/${tenantId}/owner`)}>{t('op.iamOwner')}</button>
         </p>
-        <nav role="tablist" className="tabs tabs-border" aria-label={t('op.tenantTabs')}>
+        <nav className="tabs tabs-border" aria-label={t('op.tenantTabs')}>
           {tab(`/tenants/${tenantId}/subscription`, t('op.tab.subscription'))}
           {tab(`/tenants/${tenantId}/invoices`, t('op.tab.invoices'))}
           {tab(`/tenants/${tenantId}/entitlements`, t('op.tab.entitlements'))}

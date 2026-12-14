@@ -15,7 +15,7 @@ const HOOLI = mk('5', 'Hooli Systems', 'hooli', 'starter', 'trial')
 const STARK = mk('6', 'Stark Procurement', 'stark', 'enterprise', 'active')
 const WAYNE = mk('7', 'Wayne Contracting', 'wayne', 'pro', 'cancelled')
 const SOYLENT = mk('8', 'Soylent Supply', 'soylent', 'starter', 'active')
-const TENANTS = [ACME, GLOBEX, INITECH, UMBRELLA, HOOLI, STARK, WAYNE, SOYLENT]
+export const TENANTS = [ACME, GLOBEX, INITECH, UMBRELLA, HOOLI, STARK, WAYNE, SOYLENT]
 // What differs in each tenant's subscription (ACME is the base). `none`: a trial that never bought, so no billing account.
 const PROFILES = {
   [GLOBEX.id]: { none: true },

@@ -13,7 +13,7 @@ export function PriceBookPage() {
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-semibold text-aura-text">{t('op.price.title')}</h1>
-      <p role="note" className="alert alert-info alert-soft">{t('op.price.noRead')}</p>
+      <p role="note" className="alert alert-info alert-soft text-aura-text">{t('op.price.noRead')}</p>
       <div className="flex gap-2">
         <ActionButton platform label={t('op.price.addRow')} variant="primary" action="pricebook.price" title={t('op.price.addRow')} summary={<p>{t('op.price.closes')}</p>}
           fields={[{ name: 'plan', label: t('upgrade.plan'), type: 'select', required: true, options: ['starter', 'pro', 'enterprise'].map((p) => ({ value: p, label: p })) }, { name: 'interval', label: t('upgrade.interval'), type: 'select', required: true, options: [{ value: 'month', label: t('interval.month') }, { value: 'year', label: t('interval.year') }] }, { name: 'currency', label: t('op.price.currency'), required: true }, { name: 'amount', label: t('op.price.unitAmount'), required: true }, { name: 'provider', label: t('op.sub.provider'), type: 'select', required: true, initial: 'stripe', options: [{ value: 'stripe', label: 'stripe' }, { value: 'manual', label: 'manual' }] }, { name: 'priceId', label: t('op.price.providerPriceId'), required: true }, { name: 'from', label: t('op.price.effectiveFrom'), type: 'datetime-local', required: true }]}

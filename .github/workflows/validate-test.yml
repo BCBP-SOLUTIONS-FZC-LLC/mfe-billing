@@ -55,6 +55,9 @@ jobs:
       - name: Pinned contracts are intact
         run: npm run contracts:check
 
+      - name: Gateway config is current
+        run: npm run gateway:check
+
       - name: Generated API types are current
         run: node scripts/gen-api-types.mjs && git diff --exit-code -- src/shared/infrastructure/api/generated
 

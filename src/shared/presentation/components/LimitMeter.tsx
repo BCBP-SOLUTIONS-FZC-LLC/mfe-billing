@@ -37,7 +37,7 @@ export function LimitMeter({ label, used, limit, status, split }: LimitMeterProp
         </div>
       )}
       {state !== 'ok' && state !== 'unlimited' && state !== 'unknown' && (
-        <p className={`text-sm ${state === 'exceeded' ? 'text-error' : 'text-warning'}`} role="status">{t(state === 'exceeded' ? 'meter.exceeded' : 'meter.warning')}</p>
+        <p className={'text-sm font-medium text-aura-text'} role="status">{t(state === 'exceeded' ? 'meter.exceeded' : 'meter.warning')}</p>
       )}
     </div>
   )

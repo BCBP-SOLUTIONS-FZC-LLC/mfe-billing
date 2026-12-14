@@ -21,6 +21,7 @@ const rows = [
   ['Image builds + Dockerfile lint (tenant, operator)', 'build-image'],
   ['Trivy CVE scan (tenant, operator)', 'trivy'],
   ['Smoke tests (tenant, operator)', 'smoke'],
+  ['Browser tests — Playwright + axe (Chromium, WebKit)', 'browser'],
 ];
 
 const table = rows

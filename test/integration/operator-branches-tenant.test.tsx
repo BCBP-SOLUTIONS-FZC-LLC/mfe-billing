@@ -173,9 +173,9 @@ const effective = (extra: Record<string, unknown> = {}) => ({ plan_code: 'pro', 
 describe('Entitlements: sparse data and the other branches', () => {
   it('an effective set with no limits, no flags and no version shows Unlimited and a dash', async () => {
     renderOp(<EntitlementsPage />, fakeOps({ 'entitlements.get': {} }).ops)
-    await screen.findByText('flags')
+    await screen.findByText('Feature flags')
     expect(screen.getAllByText('Unlimited').length).toBeGreaterThanOrEqual(5)
-    expect(screen.getByText('flags').nextElementSibling).toHaveTextContent('—')
+    expect(screen.getByText('Feature flags').nextElementSibling).toHaveTextContent('—')
   })
   it('a null override list shows a dash for every key and no Remove', async () => {
     renderOp(<EntitlementsPage />, fakeOps({ 'entitlements.get': effective(), 'entitlements.listOverrides': null }).ops)
