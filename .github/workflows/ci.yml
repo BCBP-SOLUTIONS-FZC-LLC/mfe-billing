@@ -1,0 +1,68 @@
+# CI for mfe-billing. One job validates everything; the two images are built in a matrix.
+name: CI
+
+"on":
+  push:
+    branches: [main, master]
+    paths-ignore: ['**.md']
+  pull_request:
+    branches: [main, master]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_AUTH_TOKEN: ${{ secrets.CI_REPO_READ_TOKEN || github.token }}
+
+jobs:
+  validate:
+    name: Validate / Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v7.1.0
+        with: { node-version: 26, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - name: Pinned contracts are intact
+        run: npm run contracts:check
+      - name: Generated API types are current
+        run: node scripts/gen-api-types.mjs && git diff --exit-code -- src/shared/infrastructure/api/generated
+      - run: npm run typecheck
+      - run: npm run lint
+      - name: Layer and bundle-isolation rules
+        run: npm run arch-lint
+      - name: Build both remotes and check bundle isolation
+        run: npm run build
+      - run: npm run test:ci
+
+  image:
+    name: Image (${{ matrix.target }})
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [tenant, operator]
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with: { persist-credentials: false }
+      - name: Hadolint
+        uses: hadolint/hadolint-action@v3.3.0
+        with: { dockerfile: Dockerfile }
+      - name: Build ${{ matrix.target }} image
+        run: >
+          docker build --secret id=npm_token,env=NODE_AUTH_TOKEN
+          --build-arg BUILD_TARGET=${{ matrix.target }} --build-arg BUILD_VERSION=${{ github.sha }}
+          -t mfe-billing-${{ matrix.target }}:ci .
+      - name: Smoke test the image (headers, 404 rule, no source maps, bundle isolation)
+        run: IMAGE=mfe-billing-${{ matrix.target }}:ci BUILD_TARGET=${{ matrix.target }} bash .github/scripts/smoke-tests.sh

@@ -1,0 +1,16 @@
+# Default: every file requires review from the mfe-billing (Commercial) team.
+# ASSUMPTION: the team slug below does not exist until the org creates it; adjust before enabling "Require review from Code Owners".
+* @BCBP-SOLUTIONS-FZC-LLC/mfe-billing
+
+# Workflow and release automation changes require explicit sign-off.
+.github/workflows/ @BCBP-SOLUTIONS-FZC-LLC/mfe-billing
+.github/dependabot.yml @BCBP-SOLUTIONS-FZC-LLC/mfe-billing
+
+# Image and static-host config.
+Dockerfile @BCBP-SOLUTIONS-FZC-LLC/mfe-billing
+nginx/ @BCBP-SOLUTIONS-FZC-LLC/mfe-billing
+
+# The pinned service contracts and the bundle-isolation rule: a change here changes what the browser may call.
+contracts/ @BCBP-SOLUTIONS-FZC-LLC/mfe-billing
+.github/scripts/bundle-isolation.mjs @BCBP-SOLUTIONS-FZC-LLC/mfe-billing
+.dependency-cruiser.cjs @BCBP-SOLUTIONS-FZC-LLC/mfe-billing

@@ -1,0 +1,18 @@
+{
+ "invoices.list": "Invoices",
+ "upgrade.interval": "Billing interval",
+ "plan.nextRenewal": "Next renewal",
+ "invoices.due": "Due",
+ "upgrade.plan": "Plan",
+ "interval.year": "Annual",
+ "plan.subscription": "Your subscription",
+ "addons.tokens": "Tokens",
+ "plan.seats": "Licensed seats",
+ "plan.unitPrice": "Price per seat",
+ "invoices.number": "Number",
+ "plan.plan": "Plan",
+ "limit.modelTier": "Model access",
+ "upgrade.seats": "Seats",
+ "invoices.paid": "Paid",
+ "interval.month": "Monthly"
+}
