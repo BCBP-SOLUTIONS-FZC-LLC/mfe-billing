@@ -17,6 +17,7 @@ const rows = [
   ['Tests, contracts, build, bundle budget', 'validate-test'],
   ['Coverage ≥ 95%', 'validate-test'],
   ['Lint, architecture, dependency audit & image pin', 'validate-quality'],
+  ['Dependencies — OWASP Dependency-Check (CVSS ≥ 7)', 'validate-dependencies'],
   ['Image builds + Dockerfile lint (tenant, operator)', 'build-image'],
   ['Trivy CVE scan (tenant, operator)', 'trivy'],
   ['Smoke tests (tenant, operator)', 'smoke'],

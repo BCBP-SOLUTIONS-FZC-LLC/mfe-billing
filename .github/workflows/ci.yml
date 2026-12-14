@@ -7,12 +7,14 @@
 #   build-image ────────┤──► trivy ──────┐
 #                       │   smoke ───────┤──► pr-summary (PR events only)
 #                       └────────────────┤──► push       (push events only, needs quality too)
-#   validate-quality ───────────────────┘
+#   validate-quality ───────────────────┤
+#   validate-dependencies (OWASP) ──────┘
 #
 # build-image lints the Dockerfile (Hadolint + .dockerignore check) as its first steps, before the expensive
 # build: a lint failure never starts the build. validate-test runs the contract, type, test, coverage, build and
 # bundle-budget gates and gates trivy/smoke. validate-quality gates push/release only (lint, architecture rules,
-# audit, supply-chain checks). pr-summary posts a status table on pull_request events.
+# audit, supply-chain checks). validate-dependencies (OWASP Dependency-Check, CVSS >= 7) gates push/release
+# too. pr-summary posts a status table on pull_request events.
 #
 # There is no browser (Playwright, axe) job yet: the suite does not exist (docs/audit/lld-gap-2026-12-14.md, G-5).
 # Add it as a `browser` job gating `push`, as mfe-operator has, when it lands.
@@ -52,6 +54,14 @@ jobs:
   validate-quality:
     name: Validate / Quality
     uses: ./.github/workflows/validate-quality.yml
+    secrets: inherit
+
+  # OWASP Dependency-Check on package-lock.json (production dependencies), blocking at CVSS 7. Needs the
+  # NVD_API_KEY secret (an organisation secret); suppressions only in config/dependency-check-suppressions.xml.
+  # Runs in parallel with everything else, as in mfe-workflow-designer.
+  validate-dependencies:
+    name: Validate / Dependencies
+    uses: ./.github/workflows/validate-dependencies.yml
     secrets: inherit
 
   build-image:
@@ -249,7 +259,7 @@ jobs:
   pr-summary:
     name: PR summary
     runs-on: ubuntu-latest
-    needs: [validate-test, validate-quality, build-image, trivy, smoke]
+    needs: [validate-test, validate-quality, validate-dependencies, build-image, trivy, smoke]
     if: github.event_name == 'pull_request'
     timeout-minutes: 5
     permissions:
@@ -276,7 +286,7 @@ jobs:
   push:
     name: Push image → GHCR (${{ matrix.target }})
     runs-on: ubuntu-latest
-    needs: [validate-test, trivy, smoke, validate-quality]
+    needs: [validate-test, trivy, smoke, validate-quality, validate-dependencies]
     if: github.event_name == 'push'
     timeout-minutes: 25
     strategy:

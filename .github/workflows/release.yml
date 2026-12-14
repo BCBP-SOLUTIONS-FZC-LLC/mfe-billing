@@ -44,10 +44,18 @@ jobs:
     with:
       ref: ${{ github.event.inputs.tag || github.ref }}
 
+  # Same as ci.yml: OWASP Dependency-Check, blocking at CVSS 7 (NVD_API_KEY).
+  validate-dependencies:
+    name: Validate / Dependencies
+    uses: ./.github/workflows/validate-dependencies.yml
+    secrets: inherit
+    with:
+      ref: ${{ github.event.inputs.tag || github.ref }}
+
   build:
     name: Build bundles
     runs-on: ubuntu-latest
-    needs: [validate-test, validate-quality]
+    needs: [validate-test, validate-quality, validate-dependencies]
     steps:
       - uses: actions/checkout@v7.0.1
         with:

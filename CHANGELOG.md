@@ -10,6 +10,7 @@ All notable changes are documented here. Format follows [Keep a Changelog](https
 - Added a bundle budget (`npm run budget`, `.github/scripts/bundle-budget.mjs`) per remote, about 20% over today's sizes, and `npm run test:coverage` (`test:ci` is now that plus the coverage gate).
 - Package installs use `GITHUB_TOKEN`, as mfe-admin does; `CI_REPO_READ_TOKEN` is for checkout only (it gave a 403 on the private packages).
 - Added issue templates and a fuller pull request template.
+- Added OWASP Dependency-Check (`validate-dependencies.yml`, `.github/scripts/dependency-check.sh`, `config/dependency-check-suppressions.xml`), as in mfe-workflow-designer: `package-lock.json` production dependencies, failing at CVSS 7.0, needs the `NVD_API_KEY` secret. It gates the PR summary, the push to GHCR and the release build.
 
 ### Added - 2026-12-14 - first build of both remotes
 

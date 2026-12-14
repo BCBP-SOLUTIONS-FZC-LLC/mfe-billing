@@ -1,0 +1,66 @@
+# Reusable workflow — OWASP Dependency-Check on the remote's npm dependencies
+# (package-lock.json), the same scanner and the same rules as
+# commercial-billing-service's validate-dependencies.yml. Blocking on CVSS 7 or
+# higher. Suppressions only through config/dependency-check-suppressions.xml
+# (reason, owner, expiry). Production dependencies only: dev dependencies are
+# not in the browser bundle or the nginx image.
+# npm audit (validate-quality.yml) and Trivy (ci.yml, release.yml) stay gates
+# too; this is the OWASP check.
+# Called by ci.yml (pull requests and pushes) and release.yml.
+# Needs the secret NVD_API_KEY: without it the scan fails by design.
+name: Validate / Dependencies
+
+"on":
+  workflow_call:
+    inputs:
+      ref:
+        description: 'Git ref to check out (empty = the caller ref)'
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+
+jobs:
+  dependency-scan:
+    name: OWASP Dependency-Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+          persist-credentials: false
+          token: ${{ secrets.CI_REPO_READ_TOKEN || github.token }}
+
+      - name: Set up Java
+        uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Cache the NVD data
+        uses: actions/cache@v6.1.0
+        with:
+          path: ${{ runner.temp }}/dependency-check/data
+          key: nvd-${{ github.run_id }}
+          restore-keys: nvd-
+
+      - name: OWASP Dependency-Check
+        env:
+          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+        run: bash .github/scripts/dependency-check.sh
+
+      - name: Upload the report
+        uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: dependency-check-report-${{ github.sha }}
+          path: target/dependency-check-report.*
+          if-no-files-found: ignore
+          retention-days: 30
