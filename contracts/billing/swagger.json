@@ -1,0 +1,4885 @@
+{
+    "swagger": "2.0",
+    "info": {
+        "description": "Billing service of the Commercial domain (LLD §5): subscriptions, renewals, seat licensing, token add-ons, payment-provider integration, invoices, refunds and adjustments.\n\n**Identity.** Only from gateway- or mesh-injected x-user-id, x-tenant-id and x-tenant-roles (§5.1), never the body. Errors are RFC 9457 problems (application/problem+json) with the §17 errorCode.\n\n**Route prefixes.**  `/api/v1/tenants/{id}/*` — tenant users (gateway, CD-19 headers).  `/api/v1/internal/*` — in-mesh callers (mTLS principal from X-Forwarded-Client-Cert).  `/api/v1/operator/*` — platform operators (403 until OPERATOR_PATH_LIVE=true, BIL-AUTH-6).  `/api/v1/webhooks/{provider}` — provider signature only.\n\n**Money** is {amount_minor, currency}, never a float. **PCI SAQ A:** no card data ever reaches Billing.",
+        "title": "commercial-billing API",
+        "contact": {
+            "name": "BCBP Solutions"
+        },
+        "license": {
+            "name": "Proprietary"
+        },
+        "version": "1.0"
+    },
+    "basePath": "/api/v1",
+    "paths": {
+        "/internal/subscriptions/authorize-and-charge": {
+            "post": {
+                "description": "mTLS principal cluster.local/ns/bff/sa/bff-signup only (BIL-AUTH-3); Idempotency-Key must be charge:<tenant_id>.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "internal"
+                ],
+                "summary": "B-I1 — Direct paid signup: create account and subscription, charge (Signup BFF only)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Idempotency key (pattern ^[A-Za-z0-9:_\\-.]{8,200}$)",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Request body",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/app.AuthorizeChargeRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Idempotent replay (Idempotent-Replayed: true)"
+                    },
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/app.ChargeResult"
+                        }
+                    },
+                    "default": {
+                        "description": "RFC 9457 problem (§17)",
+                        "schema": {
+                            "$ref": "#/definitions/http.ProblemResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/internal/tenants/{id}/billing-contact": {
+            "get": {
+                "description": "mTLS principal cluster.local/ns/notification/sa/notification-router only; 404 BILLING_CONTACT_NOT_FOUND when no contact email is set. Never logs the address.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "internal"
+                ],
+                "summary": "B-I2 — Billing contact (name, email) for Notification's routing (Notification router only)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Tenant UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/app.NotificationContact"
+                        }
+                    },
+                    "default": {
+                        "description": "RFC 9457 problem (§17)",
+                        "schema": {
+                            "$ref": "#/definitions/http.ProblemResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/operator/billing/plan-prices": {
+            "post": {
+                "description": "Requires `platform_operator` (BIL-AUTH-2, BIL-AUTH-6).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "operator"
+                ],
+                "summary": "B-O11 — Add a price row (closes the current one)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Idempotency key (pattern ^[A-Za-z0-9:_\\-.]{8,200}$)",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Request body",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/app.PlanPriceRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Idempotent replay (Idempotent-Replayed: true)"
+                    },
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/app.PlanPriceView"
+                        }
+                    },
+                    "default": {
+                        "description": "RFC 9457 problem (§17)",
+                        "schema": {
+                            "$ref": "#/definitions/http.ProblemResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "TenantRoles": [],
+                        "UserID": []
+                    }
+                ]
+            }
+        },
+        "/operator/billing/provider-certifications": {
+            "post": {
+                "description": "Requires `platform_operator` (BIL-AUTH-2, BIL-AUTH-6).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "operator"
+                ],
+                "summary": "B-O14 — Record a certification run produced by cmd/certify",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Idempotency key (pattern ^[A-Za-z0-9:_\\-.]{8,200}$)",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Request body",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/app.CertificationRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Idempotent replay (Idempotent-Replayed: true)"
+                    },
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/app.CertificationView"
+                        }
+                    },
+                    "default": {
+                        "description": "RFC 9457 problem (§17)",
+                        "schema": {
+                            "$ref": "#/definitions/http.ProblemResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "TenantRoles": [],
+                        "UserID": []
+                    }
+                ]
+            }
+        },
+        "/operator/billing/provider-certifications/{cert_id}/review": {
+            "post": {
+                "description": "Requires `platform_operator` and `pci_owner_reviewer`; the reviewer must not be the submitter (BIL-AUTH-2, BIL-AUTH-6).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "operator"
+                ],
+                "summary": "B-O17 — Approve or reject a submitted certification run (pci_owner_reviewer)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "cert id (UUID)",
+                        "name": "cert_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Idempotency key (pattern ^[A-Za-z0-9:_\\-.]{8,200}$)",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Request body",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/app.ReviewRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/app.CertificationView"
+                        }
+                    },
+                    "default": {
+                        "description": "RFC 9457 problem (§17)",
+                        "schema": {
+                            "$ref": "#/definitions/http.ProblemResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "TenantRoles": [],
+                        "UserID": []
+                    }
+                ]
+            }
+        },
+        "/operator/billing/provider-certifications/{cert_id}/revoke": {
+            "post": {
+                "description": "Requires `platform_operator` (BIL-AUTH-2, BIL-AUTH-6).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "operator"
+                ],
+                "summary": "B-O15 — Revoke a certification",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "cert id (UUID)",
+                        "name": "cert_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Idempotency key (pattern ^[A-Za-z0-9:_\\-.]{8,200}$)",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Request body",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/app.OperatorReason"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/app.CertificationView"
+                        }
+                    },
+                    "default": {
+                        "description": "RFC 9457 problem (§17)",
+                        "schema": {
+                            "$ref": "#/definitions/http.ProblemResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "TenantRoles": [],
+                        "UserID": []
+                    }
+                ]
+            }
+        },
+        "/operator/billing/reconciliation-runs": {
+            "post": {
+                "description": "Requires `platform_operator` (BIL-AUTH-2, BIL-AUTH-6).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "operator"
+                ],
+                "summary": "B-O5 — Start a provider reconciliation run",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Idempotency key (pattern ^[A-Za-z0-9:_\\-.]{8,200}$)",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Request body",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/app.ReconciliationRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Idempotent replay (Idempotent-Replayed: true)"
+                    },
+                    "202": {
+                        "description": "Accepted",
+                        "schema": {
+                            "$ref": "#/definitions/app.ReconciliationRunView"
+                        }
+                    },
+                    "default": {
+                        "description": "RFC 9457 problem (§17)",
+                        "schema": {
+                            "$ref": "#/definitions/http.ProblemResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "TenantRoles": [],
+                        "UserID": []
+                    }
+                ]
+            }
+        },
+        "/operator/billing/reconciliation-runs/{run_id}": {
+            "get": {
+                "description": "Requires `platform_operator` (BIL-AUTH-2, BIL-AUTH-6).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "operator"
+                ],
+                "summary": "B-O6 — Reconciliation run status and findings",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "run id (UUID)",
+                        "name": "run_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/app.ReconciliationRunView"
+                        }
+                    },
+                    "default": {
+                        "description": "RFC 9457 problem (§17)",
+                        "schema": {
+                            "$ref": "#/definitions/http.ProblemResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "TenantRoles": [],
+                        "UserID": []
+                    }
+                ]
+            }
+        },
+        "/operator/billing/reports/trial-addons": {
+            "get": {
+                "description": "Requires `platform_operator` (BIL-AUTH-2, BIL-AUTH-6).",
+                "produces": [
+                    "text/csv"
+                ],
+                "tags": [
+                    "operator"
+                ],
+                "summary": "B-O19 — Monthly trial add-on report as CSV (BL-OQ-32)",
+                "parameters": [
+                    {
+                        "maxLength": 7,
+                        "minLength": 7,
+                        "type": "string",
+                        "description": "month",
+                        "name": "month",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "text/csv body",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "default": {
+                        "description": "RFC 9457 problem (§17)",
+                        "schema": {
+                            "$ref": "#/definitions/http.ProblemResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "TenantRoles": [],
+                        "UserID": []
+                    }
+                ]
+            }
+        },
+        "/operator/billing/token-packs": {
+            "post": {
+                "description": "Requires `platform_operator` (BIL-AUTH-2, BIL-AUTH-6).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "operator"
+                ],
+                "summary": "B-O12 — Add, change or retire a token pack",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Idempotency key (pattern ^[A-Za-z0-9:_\\-.]{8,200}$)",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Request body",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/app.TokenPackRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Idempotent replay (Idempotent-Replayed: true)"
+                    },
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "default": {
+                        "description": "RFC 9457 problem (§17)",
+                        "schema": {
+                            "$ref": "#/definitions/http.ProblemResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "TenantRoles": [],
+                        "UserID": []
+                    }
+                ]
+            }
+        },
+        "/operator/billing/webhook-events/{provider}/{provider_event_id}/replay": {
+            "post": {
+                "description": "Requires `platform_operator` (BIL-AUTH-2, BIL-AUTH-6).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "operator"
+                ],
+                "summary": "B-O13 — Re-process a ledger row (§20.2)",
+                "parameters": [
+                    {
+                        "enum": [
+                            "stripe",
+                            "manual"
+                        ],
+                        "type": "string",
+                        "description": "Payment provider",
+                        "name": "provider",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "maxLength": 255,
+                        "type": "string",
+                        "description": "Provider event id",
+                        "name": "provider_event_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Idempotency key (pattern ^[A-Za-z0-9:_\\-.]{8,200}$)",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Request body",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/app.OperatorReason"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Idempotent replay (Idempotent-Replayed: true)"
+                    },
+                    "202": {
+                        "description": "Accepted",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "default": {
+                        "description": "RFC 9457 problem (§17)",
+                        "schema": {
+                            "$ref": "#/definitions/http.ProblemResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "TenantRoles": [],
+                        "UserID": []
+                    }
+                ]
+            }
+        },
+        "/operator/tenants/{id}/adjustments": {
+            "post": {
+                "description": "Requires `platform_operator` (BIL-AUTH-2, BIL-AUTH-6).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "operator"
+                ],
+                "summary": "B-O2 — Credit or debit on the customer balance",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Tenant UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Idempotency key (pattern ^[A-Za-z0-9:_\\-.]{8,200}$)",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Request body",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/app.AdjustmentRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Idempotent replay (Idempotent-Replayed: true)"
+                    },
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/app.AdjustmentResult"
+                        }
+                    },
+                    "default": {
+                        "description": "RFC 9457 problem (§17)",
+                        "schema": {
+                            "$ref": "#/definitions/http.ProblemResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "TenantRoles": [],
+                        "UserID": []
+                    }
+                ]
+            }
+        },
+        "/operator/tenants/{id}/collection-pause": {
+            "put": {
+                "description": "Requires `platform_operator` (BIL-AUTH-2, BIL-AUTH-6).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "operator"
+                ],
+                "summary": "B-O10 — Pause or continue billing (mandatory reason)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Tenant UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Idempotency key (pattern ^[A-Za-z0-9:_\\-.]{8,200}$)",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Request body",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/app.CollectionPauseRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/app.SubscriptionView"
+                        }
+                    },
+                    "default": {
+                        "description": "RFC 9457 problem (§17)",
+                        "schema": {
+                            "$ref": "#/definitions/http.ProblemResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "TenantRoles": [],
+                        "UserID": []
+                    }
+                ]
+            }
+        },
+        "/operator/tenants/{id}/conversion-reversals": {
+            "post": {
+                "description": "Requires `platform_operator` (BIL-AUTH-2, BIL-AUTH-6).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "operator"
+                ],
+                "summary": "B-O8 — Operator-approved RP-4 reversal (§8.2)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Tenant UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Idempotency key (pattern ^[A-Za-z0-9:_\\-.]{8,200}$)",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Request body",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/app.ReversalRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Idempotent replay (Idempotent-Replayed: true)"
+                    },
+                    "202": {
+                        "description": "Accepted",
+                        "schema": {
+                            "$ref": "#/definitions/app.ReversalResult"
+                        }
+                    },
+                    "default": {
+                        "description": "RFC 9457 problem (§17)",
+                        "schema": {
+                            "$ref": "#/definitions/http.ProblemResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "TenantRoles": [],
+                        "UserID": []
+                    }
+                ]
+            }
+        },
+        "/operator/tenants/{id}/conversion-sagas/{saga_id}/actions": {
+            "post": {
+                "description": "Requires `platform_operator` (BIL-AUTH-2, BIL-AUTH-6).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "operator"
+                ],
+                "summary": "B-O9 — Stuck saga: retry, refund, resolved_manually",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Tenant UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "saga id (UUID)",
+                        "name": "saga_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Idempotency key (pattern ^[A-Za-z0-9:_\\-.]{8,200}$)",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Request body",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/app.SagaActionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/app.SagaView"
+                        }
+                    },
+                    "default": {
+                        "description": "RFC 9457 problem (§17)",
+                        "schema": {
+                            "$ref": "#/definitions/http.ProblemResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "TenantRoles": [],
+                        "UserID": []
+                    }
+                ]
+            }
+        },
+        "/operator/tenants/{id}/conversions": {
+            "post": {
+                "description": "Requires `platform_operator` (BIL-AUTH-2, BIL-AUTH-6).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "operator"
+                ],
+                "summary": "B-O1 — Phase 1 conversion stub",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Tenant UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Idempotency key (pattern ^[A-Za-z0-9:_\\-.]{8,200}$)",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Request body",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/app.StubConversionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Idempotent replay (Idempotent-Replayed: true)"
+                    },
+                    "202": {
+                        "description": "Accepted",
+                        "schema": {
+                            "$ref": "#/definitions/app.StubConversionResult"
+                        }
+                    },
+                    "default": {
+                        "description": "RFC 9457 problem (§17)",
+                        "schema": {
+                            "$ref": "#/definitions/http.ProblemResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "TenantRoles": [],
+                        "UserID": []
+                    }
+                ]
+            }
+        },
+        "/operator/tenants/{id}/invoices": {
+            "get": {
+                "description": "Requires `platform_operator` (BIL-AUTH-2, BIL-AUTH-6).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "operator"
+                ],
+                "summary": "B-O4 — Invoice list including void and uncollectible",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Tenant UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "limit",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "maxLength": 512,
+                        "type": "string",
+                        "description": "cursor",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "draft",
+                            "open",
+                            "paid",
+                            "void",
+                            "uncollectible"
+                        ],
+                        "type": "string",
+                        "description": "status",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "subscription_create",
+                            "subscription_cycle",
+                            "proration",
+                            "token_addon",
+                            "manual"
+                        ],
+                        "type": "string",
+                        "description": "kind",
+                        "name": "kind",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/app.List-app_OperatorInvoiceView"
+                        }
+                    },
+                    "default": {
+                        "description": "RFC 9457 problem (§17)",
+                        "schema": {
+                            "$ref": "#/definitions/http.ProblemResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "TenantRoles": [],
+                        "UserID": []
+                    }
+                ]
+            }
+        },
+        "/operator/tenants/{id}/invoices/{invoice_id}/disposition": {
+            "post": {
+                "description": "Requires `platform_operator` (BIL-AUTH-2, BIL-AUTH-6).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "operator"
+                ],
+                "summary": "B-O16 — Finalise or void a draft held during a collection pause",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Tenant UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "invoice id (UUID)",
+                        "name": "invoice_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Idempotency key (pattern ^[A-Za-z0-9:_\\-.]{8,200}$)",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Request body",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/app.DispositionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/app.DispositionResult"
+                        }
+                    },
+                    "default": {
+                        "description": "RFC 9457 problem (§17)",
+                        "schema": {
+                            "$ref": "#/definitions/http.ProblemResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "TenantRoles": [],
+                        "UserID": []
+                    }
+                ]
+            }
+        },
+        "/operator/tenants/{id}/refunds": {
+            "post": {
+                "description": "Requires `platform_operator` (BIL-AUTH-2, BIL-AUTH-6).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "operator"
+                ],
+                "summary": "B-O3 — Refund all or part of a paid invoice",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Tenant UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Idempotency key (pattern ^[A-Za-z0-9:_\\-.]{8,200}$)",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Request body",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/app.RefundRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Idempotent replay (Idempotent-Replayed: true)"
+                    },
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/app.RefundResult"
+                        }
+                    },
+                    "default": {
+                        "description": "RFC 9457 problem (§17)",
+                        "schema": {
+                            "$ref": "#/definitions/http.ProblemResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "TenantRoles": [],
+                        "UserID": []
+                    }
+                ]
+            }
+        },
+        "/operator/tenants/{id}/subscription": {
+            "get": {
+                "description": "Requires `platform_operator` (BIL-AUTH-2, BIL-AUTH-6).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "operator"
+                ],
+                "summary": "B-O7 — Full subscription, sagas, purchases, schedules, disputes, ledger excerpt",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Tenant UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/app.OperatorSubscriptionView"
+                        }
+                    },
+                    "default": {
+                        "description": "RFC 9457 problem (§17)",
+                        "schema": {
+                            "$ref": "#/definitions/http.ProblemResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "TenantRoles": [],
+                        "UserID": []
+                    }
+                ]
+            }
+        },
+        "/operator/tenants/{id}/trial-addon-cap": {
+            "put": {
+                "description": "Requires `platform_operator` (BIL-AUTH-2, BIL-AUTH-6).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "operator"
+                ],
+                "summary": "B-O18 — Raise a trial tenant's token add-on cap (FEATURE_TRIAL_CAP_OVERRIDE; mandatory reason)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Tenant UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Idempotency key (pattern ^[A-Za-z0-9:_\\-.]{8,200}$)",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Request body",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/app.TrialAddonCapRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/app.TrialAddonCapView"
+                        }
+                    },
+                    "default": {
+                        "description": "RFC 9457 problem (§17)",
+                        "schema": {
+                            "$ref": "#/definitions/http.ProblemResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "TenantRoles": [],
+                        "UserID": []
+                    }
+                ]
+            }
+        },
+        "/tenants/{id}/billing-contact": {
+            "get": {
+                "description": "Permission: `commercial.billing.view` (§5.2). x-tenant-id must equal the path tenant.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tenant"
+                ],
+                "summary": "B-P25 — Billing contact, company, country, tax id",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Tenant UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/app.BillingContact"
+                        }
+                    },
+                    "default": {
+                        "description": "RFC 9457 problem (§17)",
+                        "schema": {
+                            "$ref": "#/definitions/http.ProblemResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "TenantID": [],
+                        "TenantRoles": [],
+                        "UserID": []
+                    }
+                ]
+            },
+            "put": {
+                "description": "Permission: `commercial.payment_method.manage` (§5.2). x-tenant-id must equal the path tenant.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tenant"
+                ],
+                "summary": "B-P26 — Update the billing contact",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Tenant UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Idempotency key (pattern ^[A-Za-z0-9:_\\-.]{8,200}$)",
+                        "name": "Idempotency-Key",
+                        "in": "header"
+                    },
+                    {
+                        "description": "Request body",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/app.BillingContact"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/app.BillingContact"
+                        }
+                    },
+                    "default": {
+                        "description": "RFC 9457 problem (§17)",
+                        "schema": {
+                            "$ref": "#/definitions/http.ProblemResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "TenantID": [],
+                        "TenantRoles": [],
+                        "UserID": []
+                    }
+                ]
+            }
+        },
+        "/tenants/{id}/invoices": {
+            "get": {
+                "description": "Permission: `commercial.billing.download_invoice` (§5.2). x-tenant-id must equal the path tenant.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tenant"
+                ],
+                "summary": "B-P17 — Invoice list",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Tenant UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "limit",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "maxLength": 512,
+                        "type": "string",
+                        "description": "cursor",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "draft",
+                            "open",
+                            "paid",
+                            "void",
+                            "uncollectible"
+                        ],
+                        "type": "string",
+                        "description": "status",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "subscription_create",
+                            "subscription_cycle",
+                            "proration",
+                            "token_addon",
+                            "manual"
+                        ],
+                        "type": "string",
+                        "description": "kind",
+                        "name": "kind",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/app.List-app_InvoiceView"
+                        }
+                    },
+                    "default": {
+                        "description": "RFC 9457 problem (§17)",
+                        "schema": {
+                            "$ref": "#/definitions/http.ProblemResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "TenantID": [],
+                        "TenantRoles": [],
+                        "UserID": []
+                    }
+                ]
+            }
+        },
+        "/tenants/{id}/invoices/{invoice_id}/download": {
+            "get": {
+                "description": "Permission: `commercial.billing.download_invoice` (§5.2). x-tenant-id must equal the path tenant.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tenant"
+                ],
+                "summary": "B-P18 — 302 to a short-lived provider PDF link",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Tenant UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "invoice id (UUID)",
+                        "name": "invoice_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "302": {
+                        "description": "Found",
+                        "headers": {
+                            "Location": {
+                                "type": "string",
+                                "description": "Short-lived provider link"
+                            }
+                        }
+                    },
+                    "default": {
+                        "description": "RFC 9457 problem (§17)",
+                        "schema": {
+                            "$ref": "#/definitions/http.ProblemResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "TenantID": [],
+                        "TenantRoles": [],
+                        "UserID": []
+                    }
+                ]
+            }
+        },
+        "/tenants/{id}/payment-methods": {
+            "get": {
+                "description": "Permission: `commercial.billing.view` (§5.2). x-tenant-id must equal the path tenant.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tenant"
+                ],
+                "summary": "B-P15 — Payment methods, read live from the provider",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Tenant UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/app.PaymentMethodList"
+                        }
+                    },
+                    "default": {
+                        "description": "RFC 9457 problem (§17)",
+                        "schema": {
+                            "$ref": "#/definitions/http.ProblemResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "TenantID": [],
+                        "TenantRoles": [],
+                        "UserID": []
+                    }
+                ]
+            }
+        },
+        "/tenants/{id}/payment-methods/setup-session": {
+            "post": {
+                "description": "Permission: `commercial.payment_method.manage` (§5.2). x-tenant-id must equal the path tenant.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tenant"
+                ],
+                "summary": "B-P16 — Provider-hosted page to add or replace the default payment method",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Tenant UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Idempotency key (pattern ^[A-Za-z0-9:_\\-.]{8,200}$)",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Request body",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "type": "object"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Idempotent replay (Idempotent-Replayed: true)"
+                    },
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "expires_at": {
+                                    "type": "string"
+                                },
+                                "setup_url": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "default": {
+                        "description": "RFC 9457 problem (§17)",
+                        "schema": {
+                            "$ref": "#/definitions/http.ProblemResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "TenantID": [],
+                        "TenantRoles": [],
+                        "UserID": []
+                    }
+                ]
+            }
+        },
+        "/tenants/{id}/subscription": {
+            "get": {
+                "description": "Permission: `commercial.billing.view` (§5.2). x-tenant-id must equal the path tenant.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tenant"
+                ],
+                "summary": "B-P1 — Subscription summary for the Billing page",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Tenant UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/app.SubscriptionView"
+                        }
+                    },
+                    "default": {
+                        "description": "RFC 9457 problem (§17)",
+                        "schema": {
+                            "$ref": "#/definitions/http.ProblemResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "TenantID": [],
+                        "TenantRoles": [],
+                        "UserID": []
+                    }
+                ]
+            }
+        },
+        "/tenants/{id}/subscription/cancel": {
+            "post": {
+                "description": "Permission: `commercial.subscription.cancel` (§5.2). x-tenant-id must equal the path tenant.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tenant"
+                ],
+                "summary": "B-P12 — Cancel at period end (auto-renew off)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Tenant UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Idempotency key (pattern ^[A-Za-z0-9:_\\-.]{8,200}$)",
+                        "name": "Idempotency-Key",
+                        "in": "header"
+                    },
+                    {
+                        "description": "Request body",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/app.CancelRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/app.SubscriptionView"
+                        }
+                    },
+                    "default": {
+                        "description": "RFC 9457 problem (§17)",
+                        "schema": {
+                            "$ref": "#/definitions/http.ProblemResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "TenantID": [],
+                        "TenantRoles": [],
+                        "UserID": []
+                    }
+                ]
+            }
+        },
+        "/tenants/{id}/subscription/checkout": {
+            "post": {
+                "description": "Permission: `commercial.subscription.change_plan` (§5.2). x-tenant-id must equal the path tenant.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tenant"
+                ],
+                "summary": "B-P2 — Hosted checkout to convert a trial (§8.1)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Tenant UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Idempotency key (pattern ^[A-Za-z0-9:_\\-.]{8,200}$)",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Request body",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/app.CheckoutRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Idempotent replay (Idempotent-Replayed: true)"
+                    },
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/app.CheckoutResult"
+                        }
+                    },
+                    "default": {
+                        "description": "RFC 9457 problem (§17)",
+                        "schema": {
+                            "$ref": "#/definitions/http.ProblemResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "TenantID": [],
+                        "TenantRoles": [],
+                        "UserID": []
+                    }
+                ]
+            }
+        },
+        "/tenants/{id}/subscription/history": {
+            "get": {
+                "description": "Permission: `commercial.billing.view` (§5.2). x-tenant-id must equal the path tenant.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tenant"
+                ],
+                "summary": "B-P24 — Status, plan and seat history",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Tenant UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "limit",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "maxLength": 512,
+                        "type": "string",
+                        "description": "cursor",
+                        "name": "cursor",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/app.List-app_HistoryView"
+                        }
+                    },
+                    "default": {
+                        "description": "RFC 9457 problem (§17)",
+                        "schema": {
+                            "$ref": "#/definitions/http.ProblemResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "TenantID": [],
+                        "TenantRoles": [],
+                        "UserID": []
+                    }
+                ]
+            }
+        },
+        "/tenants/{id}/subscription/plan-change": {
+            "post": {
+                "description": "Permission: `commercial.subscription.change_plan` (§5.2). x-tenant-id must equal the path tenant.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tenant"
+                ],
+                "summary": "B-P4 — Upgrade now (prorated) or schedule a downgrade (period end)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Tenant UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Idempotency key (pattern ^[A-Za-z0-9:_\\-.]{8,200}$)",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Request body",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/app.PlanChangeRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Idempotent replay (Idempotent-Replayed: true)"
+                    },
+                    "202": {
+                        "description": "Accepted",
+                        "schema": {
+                            "$ref": "#/definitions/app.PlanChangeResult"
+                        }
+                    },
+                    "default": {
+                        "description": "RFC 9457 problem (§17)",
+                        "schema": {
+                            "$ref": "#/definitions/http.ProblemResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "TenantID": [],
+                        "TenantRoles": [],
+                        "UserID": []
+                    }
+                ]
+            },
+            "delete": {
+                "description": "Permission: `commercial.subscription.change_plan` (§5.2). x-tenant-id must equal the path tenant.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tenant"
+                ],
+                "summary": "B-P5 — Cancel a scheduled downgrade",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Tenant UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Idempotency key (pattern ^[A-Za-z0-9:_\\-.]{8,200}$)",
+                        "name": "Idempotency-Key",
+                        "in": "header"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Idempotent replay (Idempotent-Replayed: true)"
+                    },
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "default": {
+                        "description": "RFC 9457 problem (§17)",
+                        "schema": {
+                            "$ref": "#/definitions/http.ProblemResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "TenantID": [],
+                        "TenantRoles": [],
+                        "UserID": []
+                    }
+                ]
+            }
+        },
+        "/tenants/{id}/subscription/plan-change/preview": {
+            "post": {
+                "description": "Permission: `commercial.subscription.change_plan` (§5.2). x-tenant-id must equal the path tenant.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tenant"
+                ],
+                "summary": "B-P3 — Price of an upgrade now / effect date of a downgrade",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Tenant UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Request body",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/app.PlanChangePreviewRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/app.PlanChangePreview"
+                        }
+                    },
+                    "default": {
+                        "description": "RFC 9457 problem (§17)",
+                        "schema": {
+                            "$ref": "#/definitions/http.ProblemResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "TenantID": [],
+                        "TenantRoles": [],
+                        "UserID": []
+                    }
+                ]
+            }
+        },
+        "/tenants/{id}/subscription/reactivate": {
+            "post": {
+                "description": "Permission: `commercial.subscription.change_plan` (§5.2). x-tenant-id must equal the path tenant.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tenant"
+                ],
+                "summary": "B-P14 — Settle a past_due or cancelled subscription (§8.9)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Tenant UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Idempotency key (pattern ^[A-Za-z0-9:_\\-.]{8,200}$)",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Request body",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/app.ReactivateRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Idempotent replay (Idempotent-Replayed: true)"
+                    },
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/app.ReactivationResult"
+                        }
+                    },
+                    "default": {
+                        "description": "RFC 9457 problem (§17)",
+                        "schema": {
+                            "$ref": "#/definitions/http.ProblemResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "TenantID": [],
+                        "TenantRoles": [],
+                        "UserID": []
+                    }
+                ]
+            }
+        },
+        "/tenants/{id}/subscription/resume": {
+            "post": {
+                "description": "Permission: `commercial.subscription.cancel` (§5.2). x-tenant-id must equal the path tenant.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tenant"
+                ],
+                "summary": "B-P13 — Undo a pending cancellation",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Tenant UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Idempotency key (pattern ^[A-Za-z0-9:_\\-.]{8,200}$)",
+                        "name": "Idempotency-Key",
+                        "in": "header"
+                    },
+                    {
+                        "description": "Request body",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/app.ResumeRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/app.SubscriptionView"
+                        }
+                    },
+                    "default": {
+                        "description": "RFC 9457 problem (§17)",
+                        "schema": {
+                            "$ref": "#/definitions/http.ProblemResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "TenantID": [],
+                        "TenantRoles": [],
+                        "UserID": []
+                    }
+                ]
+            }
+        },
+        "/tenants/{id}/subscription/seats/preview": {
+            "post": {
+                "description": "Permission: `commercial.subscription.manage` (§5.2). x-tenant-id must equal the path tenant.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tenant"
+                ],
+                "summary": "B-P6 — Provider proration preview for added seats",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Tenant UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Request body",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/app.SeatPreviewRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/app.SeatPreview"
+                        }
+                    },
+                    "default": {
+                        "description": "RFC 9457 problem (§17)",
+                        "schema": {
+                            "$ref": "#/definitions/http.ProblemResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "TenantID": [],
+                        "TenantRoles": [],
+                        "UserID": []
+                    }
+                ]
+            }
+        },
+        "/tenants/{id}/subscription/seats/purchases": {
+            "get": {
+                "description": "Permission: `commercial.billing.view` (§5.2). x-tenant-id must equal the path tenant.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tenant"
+                ],
+                "summary": "B-P9 — Seat purchase history",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Tenant UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "limit",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "maxLength": 512,
+                        "type": "string",
+                        "description": "cursor",
+                        "name": "cursor",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/app.List-app_PurchaseView"
+                        }
+                    },
+                    "default": {
+                        "description": "RFC 9457 problem (§17)",
+                        "schema": {
+                            "$ref": "#/definitions/http.ProblemResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "TenantID": [],
+                        "TenantRoles": [],
+                        "UserID": []
+                    }
+                ]
+            },
+            "post": {
+                "description": "Permission: `commercial.subscription.manage` (§5.2). x-tenant-id must equal the path tenant.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tenant"
+                ],
+                "summary": "B-P7 — Buy seats (§8.5)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Tenant UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Idempotency key (pattern ^[A-Za-z0-9:_\\-.]{8,200}$)",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Request body",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/app.SeatPurchaseRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Idempotent replay (Idempotent-Replayed: true)"
+                    },
+                    "202": {
+                        "description": "Accepted",
+                        "schema": {
+                            "$ref": "#/definitions/app.PurchaseView"
+                        }
+                    },
+                    "default": {
+                        "description": "RFC 9457 problem (§17)",
+                        "schema": {
+                            "$ref": "#/definitions/http.ProblemResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "TenantID": [],
+                        "TenantRoles": [],
+                        "UserID": []
+                    }
+                ]
+            }
+        },
+        "/tenants/{id}/subscription/seats/purchases/{purchase_id}": {
+            "get": {
+                "description": "Permission: `commercial.billing.view` (§5.2). x-tenant-id must equal the path tenant.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tenant"
+                ],
+                "summary": "B-P8 — Seat purchase status",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Tenant UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "purchase id (UUID)",
+                        "name": "purchase_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/app.PurchaseView"
+                        }
+                    },
+                    "default": {
+                        "description": "RFC 9457 problem (§17)",
+                        "schema": {
+                            "$ref": "#/definitions/http.ProblemResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "TenantID": [],
+                        "TenantRoles": [],
+                        "UserID": []
+                    }
+                ]
+            }
+        },
+        "/tenants/{id}/subscription/seats/scheduled-reduction": {
+            "put": {
+                "description": "Permission: `commercial.subscription.manage` (§5.2). x-tenant-id must equal the path tenant.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tenant"
+                ],
+                "summary": "B-P10 — Schedule (or replace) a reduction for the next renewal",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Tenant UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Idempotency key (pattern ^[A-Za-z0-9:_\\-.]{8,200}$)",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Request body",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/app.ReductionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/app.ScheduleView"
+                        }
+                    },
+                    "default": {
+                        "description": "RFC 9457 problem (§17)",
+                        "schema": {
+                            "$ref": "#/definitions/http.ProblemResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "TenantID": [],
+                        "TenantRoles": [],
+                        "UserID": []
+                    }
+                ]
+            },
+            "delete": {
+                "description": "Permission: `commercial.subscription.manage` (§5.2). x-tenant-id must equal the path tenant.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tenant"
+                ],
+                "summary": "B-P11 — Cancel the scheduled reduction",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Tenant UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Idempotency key (pattern ^[A-Za-z0-9:_\\-.]{8,200}$)",
+                        "name": "Idempotency-Key",
+                        "in": "header"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Idempotent replay (Idempotent-Replayed: true)"
+                    },
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "default": {
+                        "description": "RFC 9457 problem (§17)",
+                        "schema": {
+                            "$ref": "#/definitions/http.ProblemResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "TenantID": [],
+                        "TenantRoles": [],
+                        "UserID": []
+                    }
+                ]
+            }
+        },
+        "/tenants/{id}/token-addons/purchases": {
+            "get": {
+                "description": "Permission: `commercial.billing.view` (§5.2). x-tenant-id must equal the path tenant.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tenant"
+                ],
+                "summary": "B-P22 — Add-on purchase history",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Tenant UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "limit",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "maxLength": 512,
+                        "type": "string",
+                        "description": "cursor",
+                        "name": "cursor",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/app.List-app_PurchaseView"
+                        }
+                    },
+                    "default": {
+                        "description": "RFC 9457 problem (§17)",
+                        "schema": {
+                            "$ref": "#/definitions/http.ProblemResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "TenantID": [],
+                        "TenantRoles": [],
+                        "UserID": []
+                    }
+                ]
+            },
+            "post": {
+                "description": "Permission: `commercial.subscription.manage` (§5.2). x-tenant-id must equal the path tenant.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tenant"
+                ],
+                "summary": "B-P20 — Buy token packs (§8.7)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Tenant UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Idempotency key (pattern ^[A-Za-z0-9:_\\-.]{8,200}$)",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Request body",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/app.AddonPurchaseRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Idempotent replay (Idempotent-Replayed: true)"
+                    },
+                    "202": {
+                        "description": "Accepted",
+                        "schema": {
+                            "$ref": "#/definitions/app.PurchaseView"
+                        }
+                    },
+                    "default": {
+                        "description": "RFC 9457 problem (§17)",
+                        "schema": {
+                            "$ref": "#/definitions/http.ProblemResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "TenantID": [],
+                        "TenantRoles": [],
+                        "UserID": []
+                    }
+                ]
+            }
+        },
+        "/tenants/{id}/token-addons/purchases/{purchase_id}": {
+            "get": {
+                "description": "Permission: `commercial.billing.view` (§5.2). x-tenant-id must equal the path tenant.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tenant"
+                ],
+                "summary": "B-P21 — Add-on purchase status",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Tenant UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "purchase id (UUID)",
+                        "name": "purchase_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/app.PurchaseView"
+                        }
+                    },
+                    "default": {
+                        "description": "RFC 9457 problem (§17)",
+                        "schema": {
+                            "$ref": "#/definitions/http.ProblemResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "TenantID": [],
+                        "TenantRoles": [],
+                        "UserID": []
+                    }
+                ]
+            }
+        },
+        "/tenants/{id}/token-addons/purchases/{purchase_id}/payment-session": {
+            "post": {
+                "description": "Permission: `commercial.subscription.manage` (§5.2). x-tenant-id must equal the path tenant.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tenant"
+                ],
+                "summary": "B-P23 — Hosted payment page when the off-session charge needs the customer",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Tenant UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "purchase id (UUID)",
+                        "name": "purchase_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Idempotency key (pattern ^[A-Za-z0-9:_\\-.]{8,200}$)",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Request body",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "type": "object"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Idempotent replay (Idempotent-Replayed: true)"
+                    },
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "expires_at": {
+                                    "type": "string"
+                                },
+                                "payment_url": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "default": {
+                        "description": "RFC 9457 problem (§17)",
+                        "schema": {
+                            "$ref": "#/definitions/http.ProblemResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "TenantID": [],
+                        "TenantRoles": [],
+                        "UserID": []
+                    }
+                ]
+            }
+        },
+        "/tenants/{id}/token-packs": {
+            "get": {
+                "description": "Permission: `commercial.billing.view` (§5.2). x-tenant-id must equal the path tenant.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tenant"
+                ],
+                "summary": "B-P19 — Active token packs and this tenant's eligibility",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "Tenant UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/app.TokenPackCatalog"
+                        }
+                    },
+                    "default": {
+                        "description": "RFC 9457 problem (§17)",
+                        "schema": {
+                            "$ref": "#/definitions/http.ProblemResponse"
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "TenantID": [],
+                        "TenantRoles": [],
+                        "UserID": []
+                    }
+                ]
+            }
+        },
+        "/webhooks/{provider}": {
+            "post": {
+                "description": "No gateway identity headers and no tenant binding (BIL-AUTH-5): the provider signature is the only credential (Stripe: Stripe-Signature, HMAC-SHA256 against each secret in STRIPE_WEBHOOK_SECRETS, timestamp within WEBHOOK_TOLERANCE, livemode equal to APP_ENV == prod). The raw body (at most 256 KiB) is verified, the tenant is resolved from Billing's customer mapping, and the scrubbed event is stored in the ledger before any domain write (BIL-PAY-1); 200 for a new or a duplicate event. 404 for an unknown provider or one that sends no callbacks (manual).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "webhook"
+                ],
+                "summary": "B-W1 — Provider webhook callback (provider signature only)",
+                "parameters": [
+                    {
+                        "enum": [
+                            "stripe",
+                            "manual"
+                        ],
+                        "type": "string",
+                        "description": "Payment provider",
+                        "name": "provider",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Provider signature header (Stripe)",
+                        "name": "Stripe-Signature",
+                        "in": "header"
+                    },
+                    {
+                        "description": "Provider event, signed raw bytes",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "type": "object"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Stored, or already in the ledger",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "400": {
+                        "description": "INVALID_SIGNATURE; nothing stored",
+                        "schema": {
+                            "$ref": "#/definitions/http.ProblemResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Unknown provider",
+                        "schema": {
+                            "$ref": "#/definitions/http.ProblemResponse"
+                        }
+                    },
+                    "413": {
+                        "description": "Body over WEBHOOK_MAX_BODY_BYTES",
+                        "schema": {
+                            "$ref": "#/definitions/http.ProblemResponse"
+                        }
+                    },
+                    "503": {
+                        "description": "Not stored; the provider redelivers (Retry-After: 30)",
+                        "schema": {
+                            "$ref": "#/definitions/http.ProblemResponse"
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "definitions": {
+        "app.AddonPurchaseRequest": {
+            "type": "object",
+            "required": [
+                "pack_code",
+                "pack_quantity"
+            ],
+            "properties": {
+                "accept_terms": {
+                    "type": "boolean"
+                },
+                "pack_code": {
+                    "type": "string",
+                    "maxLength": 64
+                },
+                "pack_quantity": {
+                    "type": "integer",
+                    "maximum": 100,
+                    "minimum": 1
+                }
+            }
+        },
+        "app.AddonTerms": {
+            "type": "object",
+            "properties": {
+                "expires_after_months": {
+                    "type": "integer"
+                },
+                "non_refundable": {
+                    "type": "boolean"
+                },
+                "usable_after": {
+                    "type": "string"
+                }
+            }
+        },
+        "app.AdjustmentRequest": {
+            "type": "object",
+            "required": [
+                "amount",
+                "description",
+                "kind",
+                "reason"
+            ],
+            "properties": {
+                "amount": {
+                    "$ref": "#/definitions/app.Money"
+                },
+                "description": {
+                    "type": "string",
+                    "maxLength": 500,
+                    "minLength": 3
+                },
+                "kind": {
+                    "type": "string",
+                    "enum": [
+                        "credit",
+                        "debit"
+                    ]
+                },
+                "reason": {
+                    "type": "string",
+                    "maxLength": 1000,
+                    "minLength": 10
+                }
+            }
+        },
+        "app.AdjustmentResult": {
+            "type": "object",
+            "properties": {
+                "adjustment_id": {
+                    "type": "string"
+                },
+                "amount": {
+                    "$ref": "#/definitions/app.Money"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "provider_ref": {
+                    "type": "string"
+                }
+            }
+        },
+        "app.AuthorizeChargeRequest": {
+            "type": "object",
+            "required": [
+                "licensed_seats",
+                "payment_method_ref",
+                "plan_code",
+                "tenant_id"
+            ],
+            "properties": {
+                "billing_contact": {
+                    "$ref": "#/definitions/app.ContactInput"
+                },
+                "company_name": {
+                    "type": "string",
+                    "maxLength": 200
+                },
+                "country": {
+                    "type": "string"
+                },
+                "currency": {
+                    "type": "string"
+                },
+                "interval": {
+                    "type": "string",
+                    "enum": [
+                        "month",
+                        "year"
+                    ]
+                },
+                "licensed_seats": {
+                    "type": "integer",
+                    "maximum": 1000,
+                    "minimum": 1
+                },
+                "payment_method_ref": {
+                    "type": "string",
+                    "maxLength": 255
+                },
+                "plan_code": {
+                    "type": "string",
+                    "enum": [
+                        "starter",
+                        "pro",
+                        "enterprise"
+                    ]
+                },
+                "tenant_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "app.BillingContact": {
+            "type": "object",
+            "required": [
+                "record_version"
+            ],
+            "properties": {
+                "billing_contact_email": {
+                    "type": "string",
+                    "maxLength": 254
+                },
+                "billing_contact_name": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "minLength": 1
+                },
+                "company_name": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "minLength": 1
+                },
+                "country": {
+                    "type": "string"
+                },
+                "record_version": {
+                    "type": "integer",
+                    "minimum": 1
+                },
+                "tax_id": {
+                    "type": "string",
+                    "maxLength": 64
+                }
+            }
+        },
+        "app.Blocker": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "detail": {
+                    "type": "string"
+                }
+            }
+        },
+        "app.CancelRequest": {
+            "type": "object",
+            "required": [
+                "reason",
+                "record_version"
+            ],
+            "properties": {
+                "comment": {
+                    "type": "string",
+                    "maxLength": 500
+                },
+                "reason": {
+                    "type": "string",
+                    "enum": [
+                        "too_expensive",
+                        "missing_features",
+                        "switching_vendor",
+                        "no_longer_needed",
+                        "other"
+                    ]
+                },
+                "record_version": {
+                    "type": "integer",
+                    "minimum": 1
+                }
+            }
+        },
+        "app.CertificationRequest": {
+            "type": "object",
+            "required": [
+                "adapter_version",
+                "capabilities",
+                "proration_mode",
+                "provider",
+                "provider_account_ref",
+                "provider_api_version",
+                "reason",
+                "results",
+                "run_finished_at",
+                "run_started_at",
+                "suite_version"
+            ],
+            "properties": {
+                "adapter_version": {
+                    "type": "string",
+                    "maxLength": 200
+                },
+                "capabilities": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "proration_mode": {
+                    "type": "string",
+                    "enum": [
+                        "native",
+                        "fallback"
+                    ]
+                },
+                "provider": {
+                    "type": "string",
+                    "enum": [
+                        "stripe",
+                        "manual"
+                    ]
+                },
+                "provider_account_ref": {
+                    "type": "string",
+                    "maxLength": 255
+                },
+                "provider_api_version": {
+                    "type": "string",
+                    "maxLength": 100
+                },
+                "reason": {
+                    "type": "string",
+                    "maxLength": 1000,
+                    "minLength": 10
+                },
+                "results": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "$ref": "#/definitions/app.CertificationResult"
+                    }
+                },
+                "run_finished_at": {
+                    "type": "string"
+                },
+                "run_started_at": {
+                    "type": "string"
+                },
+                "suite_version": {
+                    "type": "string",
+                    "maxLength": 50
+                }
+            }
+        },
+        "app.CertificationResult": {
+            "type": "object",
+            "required": [
+                "capability",
+                "case",
+                "evidence_ref"
+            ],
+            "properties": {
+                "capability": {
+                    "type": "string",
+                    "maxLength": 64
+                },
+                "case": {
+                    "type": "string",
+                    "maxLength": 64
+                },
+                "evidence_ref": {
+                    "type": "string",
+                    "maxLength": 1000
+                },
+                "passed": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "app.CertificationView": {
+            "type": "object",
+            "properties": {
+                "adapter_version": {
+                    "type": "string"
+                },
+                "certified_by": {
+                    "type": "string"
+                },
+                "enabled_for_new_accounts": {
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "provider": {
+                    "type": "string"
+                },
+                "reviewed_at": {
+                    "type": "string"
+                },
+                "reviewed_by": {
+                    "type": "string"
+                },
+                "revoked_at": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "suite_version": {
+                    "type": "string"
+                }
+            }
+        },
+        "app.ChargeResult": {
+            "type": "object",
+            "properties": {
+                "billing_subscription_id": {
+                    "type": "string"
+                },
+                "current_period_end": {
+                    "type": "string"
+                },
+                "interval": {
+                    "type": "string"
+                },
+                "licensed_seats": {
+                    "type": "integer"
+                },
+                "plan_code": {
+                    "type": "string"
+                },
+                "provider": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                }
+            }
+        },
+        "app.CheckoutRequest": {
+            "type": "object",
+            "required": [
+                "interval",
+                "licensed_seats",
+                "plan"
+            ],
+            "properties": {
+                "interval": {
+                    "type": "string",
+                    "enum": [
+                        "month",
+                        "year"
+                    ]
+                },
+                "licensed_seats": {
+                    "type": "integer",
+                    "maximum": 1000,
+                    "minimum": 1
+                },
+                "plan": {
+                    "type": "string",
+                    "enum": [
+                        "starter",
+                        "pro",
+                        "enterprise"
+                    ]
+                }
+            }
+        },
+        "app.CheckoutResult": {
+            "type": "object",
+            "properties": {
+                "billing_subscription_id": {
+                    "type": "string"
+                },
+                "checkout_session_id": {
+                    "type": "string"
+                },
+                "checkout_url": {
+                    "type": "string"
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "price": {
+                    "$ref": "#/definitions/app.Money"
+                }
+            }
+        },
+        "app.ClientAction": {
+            "type": "object",
+            "properties": {
+                "client_secret": {
+                    "type": "string"
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
+        "app.CollectionPauseRequest": {
+            "type": "object",
+            "required": [
+                "paused",
+                "reason"
+            ],
+            "properties": {
+                "paused": {
+                    "type": "boolean"
+                },
+                "reason": {
+                    "type": "string",
+                    "maxLength": 1000,
+                    "minLength": 10
+                }
+            }
+        },
+        "app.ContactInput": {
+            "type": "object",
+            "properties": {
+                "email": {
+                    "type": "string",
+                    "maxLength": 254
+                },
+                "name": {
+                    "type": "string",
+                    "maxLength": 200
+                }
+            }
+        },
+        "app.DispositionRequest": {
+            "type": "object",
+            "required": [
+                "action",
+                "reason"
+            ],
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": [
+                        "finalize",
+                        "void"
+                    ]
+                },
+                "reason": {
+                    "type": "string",
+                    "maxLength": 1000,
+                    "minLength": 10
+                }
+            }
+        },
+        "app.DispositionResult": {
+            "type": "object",
+            "properties": {
+                "disposed_at": {
+                    "type": "string"
+                },
+                "disposed_by": {
+                    "type": "string"
+                },
+                "disposition": {
+                    "type": "string"
+                },
+                "invoice_id": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                }
+            }
+        },
+        "app.HistoryView": {
+            "type": "object",
+            "properties": {
+                "actor": {
+                    "description": "you | an administrator | system",
+                    "type": "string"
+                },
+                "cause": {
+                    "type": "string"
+                },
+                "from_plan": {
+                    "type": "string"
+                },
+                "from_seats": {
+                    "type": "integer"
+                },
+                "from_status": {
+                    "type": "string"
+                },
+                "occurred_at": {
+                    "type": "string"
+                },
+                "to_plan": {
+                    "type": "string"
+                },
+                "to_seats": {
+                    "type": "integer"
+                },
+                "to_status": {
+                    "type": "string"
+                }
+            }
+        },
+        "app.InvoiceLink": {
+            "type": "object",
+            "properties": {
+                "ref_id": {
+                    "type": "string"
+                },
+                "ref_type": {
+                    "type": "string"
+                }
+            }
+        },
+        "app.InvoiceView": {
+            "type": "object",
+            "properties": {
+                "amount_due": {
+                    "$ref": "#/definitions/app.Money"
+                },
+                "amount_paid": {
+                    "$ref": "#/definitions/app.Money"
+                },
+                "hosted_invoice_url": {
+                    "type": "string"
+                },
+                "invoice_id": {
+                    "type": "string"
+                },
+                "issued_at": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "number": {
+                    "type": "string"
+                },
+                "paid_at": {
+                    "type": "string"
+                },
+                "period_end": {
+                    "type": "string"
+                },
+                "period_start": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                }
+            }
+        },
+        "app.LedgerRowView": {
+            "type": "object",
+            "properties": {
+                "event_type": {
+                    "type": "string"
+                },
+                "outcome": {
+                    "type": "string"
+                },
+                "provider_event_id": {
+                    "type": "string"
+                },
+                "received_at": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                }
+            }
+        },
+        "app.List-app_HistoryView": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/app.HistoryView"
+                    }
+                },
+                "next_cursor": {
+                    "type": "string"
+                }
+            }
+        },
+        "app.List-app_InvoiceView": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/app.InvoiceView"
+                    }
+                },
+                "next_cursor": {
+                    "type": "string"
+                }
+            }
+        },
+        "app.List-app_OperatorInvoiceView": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/app.OperatorInvoiceView"
+                    }
+                },
+                "next_cursor": {
+                    "type": "string"
+                }
+            }
+        },
+        "app.List-app_PurchaseView": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/app.PurchaseView"
+                    }
+                },
+                "next_cursor": {
+                    "type": "string"
+                }
+            }
+        },
+        "app.Money": {
+            "type": "object",
+            "required": [
+                "currency"
+            ],
+            "properties": {
+                "amount_minor": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "currency": {
+                    "type": "string"
+                }
+            }
+        },
+        "app.NotificationContact": {
+            "type": "object",
+            "properties": {
+                "email": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "app.OperatorInvoiceView": {
+            "type": "object",
+            "properties": {
+                "amount_due": {
+                    "$ref": "#/definitions/app.Money"
+                },
+                "amount_paid": {
+                    "$ref": "#/definitions/app.Money"
+                },
+                "hosted_invoice_url": {
+                    "type": "string"
+                },
+                "invoice_id": {
+                    "type": "string"
+                },
+                "issued_at": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "links": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/app.InvoiceLink"
+                    }
+                },
+                "number": {
+                    "type": "string"
+                },
+                "paid_at": {
+                    "type": "string"
+                },
+                "period_end": {
+                    "type": "string"
+                },
+                "period_start": {
+                    "type": "string"
+                },
+                "refunds": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/app.RefundView"
+                    }
+                },
+                "status": {
+                    "type": "string"
+                }
+            }
+        },
+        "app.OperatorReason": {
+            "type": "object",
+            "required": [
+                "reason"
+            ],
+            "properties": {
+                "reason": {
+                    "type": "string",
+                    "maxLength": 1000,
+                    "minLength": 10
+                }
+            }
+        },
+        "app.OperatorSubscriptionView": {
+            "type": "object",
+            "properties": {
+                "account": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "actions_available": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "auto_renew": {
+                    "type": "boolean"
+                },
+                "billing_subscription_id": {
+                    "type": "string"
+                },
+                "caller_permissions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "cancelled_at": {
+                    "type": "string"
+                },
+                "collection_paused": {
+                    "type": "boolean"
+                },
+                "current_period_end": {
+                    "type": "string"
+                },
+                "current_period_start": {
+                    "type": "string"
+                },
+                "disputes": {
+                    "type": "array",
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        }
+                    }
+                },
+                "interval": {
+                    "type": "string"
+                },
+                "ledger": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/app.LedgerRowView"
+                    }
+                },
+                "licensed_seats": {
+                    "type": "integer"
+                },
+                "open_purchases": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/app.PurchaseView"
+                    }
+                },
+                "origin": {
+                    "type": "string"
+                },
+                "past_due_since": {
+                    "type": "string"
+                },
+                "pending_plan_change": {
+                    "$ref": "#/definitions/app.PlanChangeView"
+                },
+                "plan": {
+                    "type": "string"
+                },
+                "plan_changes": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/app.PlanChangeView"
+                    }
+                },
+                "provider": {
+                    "type": "string"
+                },
+                "quota_addon_purchases": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/app.PurchaseView"
+                    }
+                },
+                "record_version": {
+                    "type": "integer"
+                },
+                "renewal_estimate": {
+                    "$ref": "#/definitions/app.RenewalEstimate"
+                },
+                "saga": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "scheduled_reduction": {
+                    "$ref": "#/definitions/app.ScheduleView"
+                },
+                "scheduled_unit_price": {
+                    "$ref": "#/definitions/app.ScheduledPrice"
+                },
+                "seat_change_schedules": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/app.ScheduleView"
+                    }
+                },
+                "seat_purchases": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/app.PurchaseView"
+                    }
+                },
+                "status": {
+                    "type": "string"
+                },
+                "tenant_id": {
+                    "type": "string"
+                },
+                "trial": {
+                    "type": "boolean"
+                },
+                "unit_price": {
+                    "$ref": "#/definitions/app.Money"
+                }
+            }
+        },
+        "app.PaymentMethodList": {
+            "type": "object",
+            "properties": {
+                "can_manage": {
+                    "type": "boolean"
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/app.PaymentMethodView"
+                    }
+                }
+            }
+        },
+        "app.PaymentMethodView": {
+            "type": "object",
+            "properties": {
+                "brand": {
+                    "type": "string"
+                },
+                "exp_month": {
+                    "type": "integer"
+                },
+                "exp_year": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "is_default": {
+                    "type": "boolean"
+                },
+                "last4": {
+                    "type": "string"
+                }
+            }
+        },
+        "app.PlanChange": {
+            "type": "object",
+            "properties": {
+                "allowed": {
+                    "type": "boolean"
+                },
+                "blockers": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/app.Blocker"
+                    }
+                }
+            }
+        },
+        "app.PlanChangePreview": {
+            "type": "object",
+            "properties": {
+                "amount_due_now": {
+                    "$ref": "#/definitions/app.Money"
+                },
+                "check": {
+                    "$ref": "#/definitions/app.PlanChange"
+                },
+                "direction": {
+                    "type": "string"
+                },
+                "effective": {
+                    "type": "string"
+                },
+                "effective_at": {
+                    "type": "string"
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "next_renewal_amount": {
+                    "$ref": "#/definitions/app.Money"
+                },
+                "preview_id": {
+                    "type": "string"
+                },
+                "proration_instant": {
+                    "type": "string"
+                },
+                "target_plan": {
+                    "type": "string"
+                }
+            }
+        },
+        "app.PlanChangePreviewRequest": {
+            "type": "object",
+            "required": [
+                "target_plan"
+            ],
+            "properties": {
+                "target_plan": {
+                    "type": "string",
+                    "enum": [
+                        "starter",
+                        "pro",
+                        "enterprise"
+                    ]
+                }
+            }
+        },
+        "app.PlanChangeRequest": {
+            "type": "object",
+            "required": [
+                "record_version",
+                "target_plan"
+            ],
+            "properties": {
+                "preview_id": {
+                    "type": "string"
+                },
+                "record_version": {
+                    "type": "integer",
+                    "minimum": 1
+                },
+                "target_plan": {
+                    "type": "string",
+                    "enum": [
+                        "starter",
+                        "pro",
+                        "enterprise"
+                    ]
+                }
+            }
+        },
+        "app.PlanChangeResult": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "$ref": "#/definitions/app.Money"
+                },
+                "change_id": {
+                    "type": "string"
+                },
+                "client_action": {
+                    "$ref": "#/definitions/app.ClientAction"
+                },
+                "direction": {
+                    "type": "string"
+                },
+                "effective_at": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                }
+            }
+        },
+        "app.PlanChangeView": {
+            "type": "object",
+            "properties": {
+                "blockers": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/app.Blocker"
+                    }
+                },
+                "change_id": {
+                    "type": "string"
+                },
+                "direction": {
+                    "type": "string"
+                },
+                "effective_at": {
+                    "type": "string"
+                },
+                "from_plan": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "to_plan": {
+                    "type": "string"
+                }
+            }
+        },
+        "app.PlanPriceRequest": {
+            "type": "object",
+            "required": [
+                "currency",
+                "effective_from",
+                "interval",
+                "plan",
+                "provider",
+                "reason",
+                "unit_amount_minor"
+            ],
+            "properties": {
+                "currency": {
+                    "type": "string"
+                },
+                "effective_from": {
+                    "type": "string"
+                },
+                "interval": {
+                    "type": "string",
+                    "enum": [
+                        "month",
+                        "year"
+                    ]
+                },
+                "plan": {
+                    "type": "string",
+                    "enum": [
+                        "starter",
+                        "pro",
+                        "enterprise"
+                    ]
+                },
+                "provider": {
+                    "type": "string",
+                    "enum": [
+                        "stripe",
+                        "manual"
+                    ]
+                },
+                "provider_price_id": {
+                    "type": "string",
+                    "maxLength": 255
+                },
+                "reason": {
+                    "type": "string",
+                    "maxLength": 1000,
+                    "minLength": 10
+                },
+                "unit_amount_minor": {
+                    "type": "integer",
+                    "minimum": 1
+                }
+            }
+        },
+        "app.PlanPriceView": {
+            "type": "object",
+            "properties": {
+                "created_by": {
+                    "type": "string"
+                },
+                "currency": {
+                    "type": "string"
+                },
+                "effective_from": {
+                    "type": "string"
+                },
+                "effective_to": {
+                    "type": "string"
+                },
+                "interval": {
+                    "type": "string"
+                },
+                "plan": {
+                    "type": "string"
+                },
+                "price_id": {
+                    "type": "string"
+                },
+                "provider": {
+                    "type": "string"
+                },
+                "provider_price_id": {
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "unit_amount_minor": {
+                    "type": "integer"
+                }
+            }
+        },
+        "app.PurchaseView": {
+            "type": "object",
+            "properties": {
+                "activation": {
+                    "type": "string"
+                },
+                "amount": {
+                    "$ref": "#/definitions/app.Money"
+                },
+                "client_action": {
+                    "$ref": "#/definitions/app.ClientAction"
+                },
+                "confirmed_at": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "pack_code": {
+                    "type": "string"
+                },
+                "purchase_id": {
+                    "type": "string"
+                },
+                "seat_update": {
+                    "type": "string"
+                },
+                "seats_after": {
+                    "type": "integer"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "tokens_total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "app.ReactivateRequest": {
+            "type": "object",
+            "properties": {
+                "interval": {
+                    "type": "string",
+                    "enum": [
+                        "month",
+                        "year"
+                    ]
+                },
+                "licensed_seats": {
+                    "type": "integer",
+                    "maximum": 1000,
+                    "minimum": 1
+                }
+            }
+        },
+        "app.ReactivationResult": {
+            "type": "object",
+            "properties": {
+                "checkout_session_id": {
+                    "type": "string"
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "payment_url": {
+                    "type": "string"
+                }
+            }
+        },
+        "app.ReconciliationFinding": {
+            "type": "object",
+            "properties": {
+                "auto_repaired": {
+                    "type": "boolean"
+                },
+                "billing_value": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "provider_value": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "repair_note": {
+                    "type": "string"
+                },
+                "tenant_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "app.ReconciliationRequest": {
+            "type": "object",
+            "required": [
+                "provider",
+                "reason",
+                "window_end",
+                "window_start"
+            ],
+            "properties": {
+                "auto_repair": {
+                    "type": "boolean"
+                },
+                "provider": {
+                    "type": "string",
+                    "enum": [
+                        "stripe",
+                        "manual"
+                    ]
+                },
+                "reason": {
+                    "type": "string",
+                    "maxLength": 1000,
+                    "minLength": 10
+                },
+                "window_end": {
+                    "type": "string"
+                },
+                "window_start": {
+                    "type": "string"
+                }
+            }
+        },
+        "app.ReconciliationRunView": {
+            "type": "object",
+            "properties": {
+                "counts": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                },
+                "findings": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/app.ReconciliationFinding"
+                    }
+                },
+                "run_id": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                }
+            }
+        },
+        "app.ReductionRequest": {
+            "type": "object",
+            "required": [
+                "target_seats"
+            ],
+            "properties": {
+                "target_seats": {
+                    "type": "integer",
+                    "maximum": 100000,
+                    "minimum": 1
+                }
+            }
+        },
+        "app.RefundRequest": {
+            "type": "object",
+            "required": [
+                "amount",
+                "category",
+                "invoice_id",
+                "reason"
+            ],
+            "properties": {
+                "amount": {
+                    "$ref": "#/definitions/app.Money"
+                },
+                "category": {
+                    "description": "signup_failed and conversion_reversal are set by B-O9 / B-O8, not here.",
+                    "type": "string",
+                    "enum": [
+                        "billing_error",
+                        "duplicate_charge",
+                        "fraud",
+                        "goodwill",
+                        "other"
+                    ]
+                },
+                "invoice_id": {
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string",
+                    "maxLength": 1000,
+                    "minLength": 10
+                }
+            }
+        },
+        "app.RefundResult": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "$ref": "#/definitions/app.Money"
+                },
+                "refund_id": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                }
+            }
+        },
+        "app.RefundView": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "$ref": "#/definitions/app.Money"
+                },
+                "category": {
+                    "type": "string"
+                },
+                "refund_id": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                }
+            }
+        },
+        "app.RenewalEstimate": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "$ref": "#/definitions/app.Money"
+                },
+                "seats": {
+                    "type": "integer"
+                }
+            }
+        },
+        "app.ResumeRequest": {
+            "type": "object",
+            "required": [
+                "record_version"
+            ],
+            "properties": {
+                "record_version": {
+                    "type": "integer",
+                    "minimum": 1
+                }
+            }
+        },
+        "app.ReversalRequest": {
+            "type": "object",
+            "required": [
+                "reason"
+            ],
+            "properties": {
+                "dispute_id": {
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string",
+                    "maxLength": 1000,
+                    "minLength": 10
+                },
+                "refund": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "app.ReversalResult": {
+            "type": "object",
+            "properties": {
+                "refund_id": {
+                    "type": "string"
+                },
+                "reversal_status": {
+                    "type": "string"
+                },
+                "rp_response": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                }
+            }
+        },
+        "app.ReviewRequest": {
+            "type": "object",
+            "required": [
+                "decision",
+                "reason"
+            ],
+            "properties": {
+                "decision": {
+                    "type": "string",
+                    "enum": [
+                        "approve",
+                        "reject"
+                    ]
+                },
+                "reason": {
+                    "type": "string",
+                    "maxLength": 1000,
+                    "minLength": 10
+                }
+            }
+        },
+        "app.SagaActionRequest": {
+            "type": "object",
+            "required": [
+                "action",
+                "reason"
+            ],
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": [
+                        "retry",
+                        "refund",
+                        "resolved_manually",
+                        "close_refunded"
+                    ]
+                },
+                "reason": {
+                    "type": "string",
+                    "maxLength": 1000,
+                    "minLength": 10
+                }
+            }
+        },
+        "app.SagaView": {
+            "type": "object",
+            "properties": {
+                "billing_subscription_id": {
+                    "type": "string"
+                },
+                "confirmed_at": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "next_attempt_at": {
+                    "type": "string"
+                },
+                "saga_id": {
+                    "type": "string"
+                },
+                "state": {
+                    "type": "string"
+                }
+            }
+        },
+        "app.ScheduleView": {
+            "type": "object",
+            "properties": {
+                "effective_at": {
+                    "type": "string"
+                },
+                "note": {
+                    "type": "string"
+                },
+                "renewal_estimate_seats": {
+                    "type": "integer"
+                },
+                "schedule_id": {
+                    "type": "string"
+                },
+                "seats_in_use": {
+                    "type": "integer"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "target_seats": {
+                    "type": "integer"
+                }
+            }
+        },
+        "app.ScheduledPrice": {
+            "type": "object",
+            "required": [
+                "currency"
+            ],
+            "properties": {
+                "amount_minor": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "currency": {
+                    "type": "string"
+                },
+                "effective_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "app.SeatPreview": {
+            "type": "object",
+            "properties": {
+                "amount_due_now": {
+                    "$ref": "#/definitions/app.Money"
+                },
+                "amount_source": {
+                    "type": "string"
+                },
+                "amount_unrounded_minor": {
+                    "type": "string"
+                },
+                "current_period_end": {
+                    "type": "string"
+                },
+                "deferral_reason": {
+                    "type": "string"
+                },
+                "deferred_amount": {
+                    "$ref": "#/definitions/app.Money"
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "next_renewal_amount": {
+                    "$ref": "#/definitions/app.Money"
+                },
+                "preview_id": {
+                    "type": "string"
+                },
+                "proration_instant": {
+                    "type": "string"
+                },
+                "seats_after": {
+                    "type": "integer"
+                },
+                "seats_before": {
+                    "type": "integer"
+                }
+            }
+        },
+        "app.SeatPreviewRequest": {
+            "type": "object",
+            "required": [
+                "add_seats"
+            ],
+            "properties": {
+                "add_seats": {
+                    "type": "integer",
+                    "maximum": 1000,
+                    "minimum": 1
+                }
+            }
+        },
+        "app.SeatPurchaseRequest": {
+            "type": "object",
+            "required": [
+                "add_seats",
+                "preview_id"
+            ],
+            "properties": {
+                "add_seats": {
+                    "type": "integer",
+                    "maximum": 1000,
+                    "minimum": 1
+                },
+                "preview_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "app.StubConversionRequest": {
+            "type": "object",
+            "required": [
+                "interval",
+                "licensed_seats",
+                "plan",
+                "reason"
+            ],
+            "properties": {
+                "interval": {
+                    "type": "string",
+                    "enum": [
+                        "month",
+                        "year"
+                    ]
+                },
+                "licensed_seats": {
+                    "type": "integer",
+                    "maximum": 1000,
+                    "minimum": 1
+                },
+                "plan": {
+                    "type": "string",
+                    "enum": [
+                        "starter",
+                        "pro",
+                        "enterprise"
+                    ]
+                },
+                "reason": {
+                    "type": "string",
+                    "maxLength": 1000,
+                    "minLength": 10
+                }
+            }
+        },
+        "app.StubConversionResult": {
+            "type": "object",
+            "properties": {
+                "billing_subscription_id": {
+                    "type": "string"
+                },
+                "provider": {
+                    "type": "string"
+                },
+                "saga_id": {
+                    "type": "string"
+                },
+                "state": {
+                    "type": "string"
+                }
+            }
+        },
+        "app.SubscriptionView": {
+            "type": "object",
+            "properties": {
+                "actions_available": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "auto_renew": {
+                    "type": "boolean"
+                },
+                "billing_subscription_id": {
+                    "type": "string"
+                },
+                "caller_permissions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "cancelled_at": {
+                    "type": "string"
+                },
+                "collection_paused": {
+                    "type": "boolean"
+                },
+                "current_period_end": {
+                    "type": "string"
+                },
+                "current_period_start": {
+                    "type": "string"
+                },
+                "interval": {
+                    "type": "string"
+                },
+                "licensed_seats": {
+                    "type": "integer"
+                },
+                "open_purchases": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/app.PurchaseView"
+                    }
+                },
+                "origin": {
+                    "type": "string"
+                },
+                "past_due_since": {
+                    "type": "string"
+                },
+                "pending_plan_change": {
+                    "$ref": "#/definitions/app.PlanChangeView"
+                },
+                "plan": {
+                    "type": "string"
+                },
+                "provider": {
+                    "type": "string"
+                },
+                "record_version": {
+                    "type": "integer"
+                },
+                "renewal_estimate": {
+                    "$ref": "#/definitions/app.RenewalEstimate"
+                },
+                "scheduled_reduction": {
+                    "$ref": "#/definitions/app.ScheduleView"
+                },
+                "scheduled_unit_price": {
+                    "$ref": "#/definitions/app.ScheduledPrice"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "tenant_id": {
+                    "type": "string"
+                },
+                "trial": {
+                    "type": "boolean"
+                },
+                "unit_price": {
+                    "$ref": "#/definitions/app.Money"
+                }
+            }
+        },
+        "app.TokenPackCatalog": {
+            "type": "object",
+            "properties": {
+                "eligible": {
+                    "type": "boolean"
+                },
+                "ineligible_reason": {
+                    "type": "string"
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/app.TokenPackView"
+                    }
+                },
+                "monthly_cap_remaining_tokens": {
+                    "type": "integer"
+                },
+                "resource": {
+                    "type": "string"
+                },
+                "terms": {
+                    "$ref": "#/definitions/app.AddonTerms"
+                },
+                "trial_cap": {
+                    "description": "trial tenants only (rev 0.75, BIL-ADD-5)",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/app.TrialCapView"
+                        }
+                    ]
+                }
+            }
+        },
+        "app.TokenPackRequest": {
+            "type": "object",
+            "required": [
+                "active",
+                "amount_minor",
+                "currency",
+                "effective_from",
+                "pack_code",
+                "provider",
+                "reason",
+                "tokens"
+            ],
+            "properties": {
+                "active": {
+                    "type": "boolean"
+                },
+                "amount_minor": {
+                    "type": "integer",
+                    "minimum": 1
+                },
+                "currency": {
+                    "type": "string"
+                },
+                "effective_from": {
+                    "type": "string"
+                },
+                "monthly_cap_tokens": {
+                    "type": "integer",
+                    "minimum": 1
+                },
+                "pack_code": {
+                    "type": "string",
+                    "maxLength": 64
+                },
+                "provider": {
+                    "type": "string",
+                    "enum": [
+                        "stripe",
+                        "manual"
+                    ]
+                },
+                "provider_price_id": {
+                    "type": "string",
+                    "maxLength": 255
+                },
+                "reason": {
+                    "type": "string",
+                    "maxLength": 1000,
+                    "minLength": 10
+                },
+                "tokens": {
+                    "type": "integer",
+                    "minimum": 1
+                }
+            }
+        },
+        "app.TokenPackView": {
+            "type": "object",
+            "properties": {
+                "pack_code": {
+                    "type": "string"
+                },
+                "price": {
+                    "$ref": "#/definitions/app.Money"
+                },
+                "tokens": {
+                    "type": "integer"
+                }
+            }
+        },
+        "app.TrialAddonCapRequest": {
+            "type": "object",
+            "required": [
+                "max_amount_minor",
+                "max_packs",
+                "reason"
+            ],
+            "properties": {
+                "max_amount_minor": {
+                    "type": "integer",
+                    "maximum": 200000,
+                    "minimum": 1
+                },
+                "max_packs": {
+                    "type": "integer",
+                    "maximum": 10,
+                    "minimum": 1
+                },
+                "reason": {
+                    "type": "string",
+                    "maxLength": 1000,
+                    "minLength": 10
+                }
+            }
+        },
+        "app.TrialAddonCapView": {
+            "type": "object",
+            "properties": {
+                "currency": {
+                    "type": "string"
+                },
+                "max_amount_minor": {
+                    "type": "integer"
+                },
+                "max_packs": {
+                    "type": "integer"
+                },
+                "set_at": {
+                    "type": "string"
+                },
+                "set_by": {
+                    "type": "string"
+                },
+                "tenant_id": {
+                    "type": "string"
+                },
+                "used_amount_minor": {
+                    "type": "integer"
+                },
+                "used_packs": {
+                    "type": "integer"
+                }
+            }
+        },
+        "app.TrialCapView": {
+            "type": "object",
+            "properties": {
+                "currency": {
+                    "type": "string"
+                },
+                "max_amount_minor": {
+                    "type": "integer"
+                },
+                "max_packs": {
+                    "type": "integer"
+                },
+                "used_amount_minor": {
+                    "type": "integer"
+                },
+                "used_packs": {
+                    "type": "integer"
+                }
+            }
+        },
+        "github_com_BCBP-SOLUTIONS-FZC-LLC_platform-gincommon_v2_internal_problem.FieldError": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "description": "Code is an optional stable, machine-readable code for this field error (upper\nsnake case, e.g. \"DUPLICATE_SEQUENCE_FLOW\"). Serialised only when set.",
+                    "type": "string"
+                },
+                "field": {
+                    "description": "Field is the JSON path of the invalid field (e.g. \"deadline\", \"items[0].sku\").",
+                    "type": "string"
+                },
+                "message": {
+                    "description": "Message is a fixed phrase (\"is required\", \"must be in the future\"). It never\nechoes the rejected value, which may be PII.",
+                    "type": "string"
+                }
+            }
+        },
+        "http.ProblemResponse": {
+            "type": "object",
+            "properties": {
+                "detail": {
+                    "description": "Detail is a sentence the service wrote about this occurrence. It never\ncarries exception text, SQL, secrets or tenant information.",
+                    "type": "string"
+                },
+                "errorCode": {
+                    "description": "ErrorCode is the stable, upper snake case, machine-readable code.",
+                    "type": "string"
+                },
+                "instance": {
+                    "description": "Instance is the request path (never the query string, which may carry tokens).",
+                    "type": "string"
+                },
+                "status": {
+                    "description": "Status is the HTTP status code; it always equals the response status.",
+                    "type": "integer"
+                },
+                "tenantId": {
+                    "description": "TenantID is set only for a request with a verified tenant context.",
+                    "type": "string"
+                },
+                "timestamp": {
+                    "description": "Timestamp is when the problem was created, formatted with TimestampLayout.",
+                    "type": "string"
+                },
+                "title": {
+                    "description": "Title is the short, fixed summary of the type. It never varies per occurrence.",
+                    "type": "string"
+                },
+                "traceId": {
+                    "description": "TraceID correlates the response with the server's logs and traces.",
+                    "type": "string"
+                },
+                "type": {
+                    "description": "Type is the absolute, stable type URI ({base}/{domain}/{error}), or\n\"about:blank\" for a status without a registered type (RFC 9457 §4.2.1).",
+                    "type": "string"
+                },
+                "validationErrors": {
+                    "description": "ValidationErrors lists the invalid fields of a validation-failed problem.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_BCBP-SOLUTIONS-FZC-LLC_platform-gincommon_v2_internal_problem.FieldError"
+                    }
+                }
+            }
+        }
+    },
+    "tags": [
+        {
+            "name": "tenant",
+            "description": "Tenant billing routes (B-P1..B-P26): subscription, seats, add-ons, payment methods, invoices"
+        },
+        {
+            "name": "internal",
+            "description": "In-mesh service-to-service (B-I1 Signup BFF, B-I2 Notification router)"
+        },
+        {
+            "name": "operator",
+            "description": "Platform operator routes (B-O1..B-O19); 403 until OPERATOR_PATH_LIVE=true"
+        },
+        {
+            "name": "webhook",
+            "description": "Provider callbacks (B-W1); provider signature only"
+        }
+    ],
+    "securityDefinitions": {
+        "TenantID": {
+            "description": "Tenant UUID injected by the API gateway; must equal the path tenant on tenant routes.",
+            "type": "apiKey",
+            "name": "x-tenant-id",
+            "in": "header"
+        },
+        "TenantRoles": {
+            "description": "Comma-separated tenant roles injected by the API gateway; one permission is checked per tenant route (BIL-AUTH-1). Operator routes require platform_operator.",
+            "type": "apiKey",
+            "name": "x-tenant-roles",
+            "in": "header"
+        },
+        "UserID": {
+            "description": "Authenticated user UUID injected by the API gateway.",
+            "type": "apiKey",
+            "name": "x-user-id",
+            "in": "header"
+        }
+    }
+}

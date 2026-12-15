@@ -1,0 +1,64 @@
+@import 'tailwindcss';
+@config '../../../tailwind.config.js';
+/* All daisyUI themes, as mfe-dashboard ships: its theme picker sets `data-theme` on <html>, and that
+   stays when the user moves here inside web-shell. daisyAuraBridge.css maps whichever theme is active
+   onto the Aura tokens, so shipping only light and dark would leave another theme's variables undefined
+   (about 190 KB of CSS; revisit with the platform's CSS-ownership decision, LLD §15 #11). */
+@plugin "daisyui" {
+  themes: all;
+}
+@import './aura.css';
+@import './daisyAuraBridge.css';
+
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  html,
+  body {
+    margin: 0;
+    min-height: 100%;
+    background-color: var(--aura-canvas);
+    color: var(--aura-text);
+  }
+
+  #app {
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
+}
+
+/* The data table: the same head, rows and cells as mfe-operator's and mfe-dashboard's tables (their
+   presentation/theme/styles.ts), inside the card wrapper the pages draw around it. */
+@layer components {
+  .data-table {
+    width: 100%;
+    min-width: 32rem;
+    border-collapse: collapse;
+    text-align: start;
+    font-size: 0.875rem;
+  }
+  .data-table th {
+    padding: 0.75rem;
+    text-align: start;
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.025em;
+    color: var(--aura-text-muted);
+  }
+  .data-table td {
+    padding: 0.75rem;
+    vertical-align: middle;
+  }
+  .data-table tbody tr {
+    border-top: 1px solid var(--aura-border);
+    transition: background-color 0.15s;
+  }
+  .data-table tbody tr:hover {
+    background-color: var(--aura-hover);
+  }
+}
