@@ -2,7 +2,7 @@
 # The tenant image must never contain operator code (LLD §4.3): each target builds only its own dist,
 # and `npm run build` is NOT used here (it builds both). CI runs the bundle-isolation check on the result.
 # Pin base images to SHA digests (same digests as mfe-admin).
-FROM node:26-bookworm@sha256:fa52d1669505e29b58c042875b1d65c229e0787a3610fd52869b22b68e480853 AS builder
+FROM node:26-bookworm@sha256:b355f0cc26c413eda7a4e04be3d14a992b5aa37ee2a5d772f626f01f77c47255 AS builder
 
 WORKDIR /app
 
