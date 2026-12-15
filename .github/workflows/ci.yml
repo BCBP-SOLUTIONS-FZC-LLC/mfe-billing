@@ -195,7 +195,7 @@ jobs:
           cache-dir: /tmp/trivy-cache
 
       - name: Upload SARIF to GitHub Security tab
-        uses: github/codeql-action/upload-sarif@v4.39.5
+        uses: github/codeql-action/upload-sarif@v4.39.6
         continue-on-error: true
         with:
           sarif_file: trivy-results.sarif
@@ -272,7 +272,7 @@ jobs:
           token: ${{ secrets.CI_REPO_READ_TOKEN || github.token }}
 
       - name: Set up Node
-        uses: actions/setup-node@v7.1.0
+        uses: actions/setup-node@v7.2.0
         with:
           node-version: 26
           cache: npm

@@ -4,6 +4,10 @@ All notable changes are documented here. Format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Changed - 2026-12-15
+
+- Dependencies: `github/codeql-action/upload-sarif` 4.39.6, `actions/setup-node` 7.2.0 and the `node:26-bookworm` base image digest `b355f0c` (replaces Dependabot PRs #3, #4, #5).
+
 ### Added - 2026-12-14 - every kind of test, and a local compose stack
 
 - `test/unit/architecture/rules.test.ts` (source-tree rules), `test/e2e/` (real apps over HTTP to the mock), `test/smoke/` (a served remote: container, manifest integrity, chunks, 404 rules, headers), `test/browser/` (Playwright + axe-core, Chromium and WebKit), and `test/contract/mock-vs-swagger.test.ts`.
