@@ -4,6 +4,13 @@ All notable changes are documented here. Format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Changed - 2026-12-18 - the shell's master CSS, and cards side by side
+
+- The local theme files and the daisyUI plugin are gone: tokens and component classes come from web-shell's master CSS (deploy the shell first). `tailwind.config.js` is the same file in every app.
+- Plan, Usage, Seats, Invoices and Add-ons put their paired cards side by side from `lg` up (subscription and limits, tokens and API requests, payment method and billing contact, packs and purchases).
+- Limit and usage bars use the Tenders gradient (amber near the limit, red over it); cards use the All tenders shadow.
+- Cancel subscription, Reduce seats and Edit contact take their colours from the shell variables (`--shell-danger-bg`, `--shell-info-bg`).
+
 ### Changed - 2026-12-15
 
 - Dependencies: `github/codeql-action/upload-sarif` 4.39.6, `actions/setup-node` 7.2.0 and the `node:26-bookworm` base image digest `b355f0c` (replaces Dependabot PRs #3, #4, #5).
