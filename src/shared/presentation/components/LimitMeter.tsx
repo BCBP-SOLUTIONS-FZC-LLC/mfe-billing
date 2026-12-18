@@ -30,10 +30,10 @@ export function LimitMeter({ label, used, limit, status, split }: LimitMeterProp
       {limit === null ? (
         <p className="text-sm text-aura-muted">{t('meter.unlimited')}</p>
       ) : (
-        <div className="relative h-3 w-full overflow-hidden rounded bg-base-200" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={limit} aria-valuenow={Math.min(used, limit)} aria-valuetext={text}>
-          <div className={`absolute inset-y-0 left-0 ${state === 'exceeded' ? 'bg-error' : state === 'warning' ? 'bg-warning' : 'bg-primary'}`} style={{ width: `${planPct}%` }} />
-          {addonPct > 0 && <div className="absolute inset-y-0 bg-secondary" style={{ left: `${planPct}%`, width: `${addonPct}%` }} />}
-          <div className="absolute inset-y-0 w-px bg-base-content/40" style={{ left: '80%' }} aria-hidden="true" />
+        <div className="relative h-2 w-full overflow-hidden rounded-full bg-aura-hover" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={limit} aria-valuenow={Math.min(used, limit)} aria-valuetext={text}>
+          <div className={`absolute inset-y-0 left-0 rounded-full ${state === 'exceeded' ? 'bg-red-500' : state === 'warning' ? 'bg-amber-400' : 'bg-[linear-gradient(90deg,#ff4fa3,#8b5cf6)]'}`} style={{ width: `${planPct}%` }} />
+          {addonPct > 0 && <div className="absolute inset-y-0 bg-aura-secondary" style={{ left: `${planPct}%`, width: `${addonPct}%` }} />}
+          <div className="absolute inset-y-0 w-px bg-aura-text/40" style={{ left: '80%' }} aria-hidden="true" />
         </div>
       )}
       {state !== 'ok' && state !== 'unlimited' && state !== 'unknown' && (

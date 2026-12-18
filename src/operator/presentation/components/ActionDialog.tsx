@@ -129,7 +129,7 @@ export function ActionDialog<R>(p: ActionDialogProps<R>) {
             <span id="reason-count" className="text-sm">{t('op.reasonCount', { n: reason.trim().length, max: REASON_MAX })}</span>
           </label>
           {p.typedConfirm && <label className="flex flex-col gap-1.5 text-sm font-medium text-aura-text"><span className="text-sm font-medium text-aura-text">{t('op.typeToConfirm', { text: p.typedConfirm })}</span><input className="w-full rounded-md border border-aura-border bg-aura-surface px-3 py-2 text-sm font-normal text-aura-text outline-none ring-1 ring-transparent placeholder:font-normal placeholder:text-aura-placeholder placeholder:opacity-100 focus:border-aura-primary focus:ring-aura-primary/20" value={typed} onChange={(e) => setTyped(e.target.value)} /></label>}
-          {invalid && <p role="alert" className="text-error text-sm">{t(invalid)}</p>}
+          {invalid && <p role="alert" className="text-status-error text-sm">{t(invalid)}</p>}
           <p className="text-sm">{t('op.recorded')}</p>
           {error && (unknown ? <p role="alert" className="alert alert-warning">{t('op.unknownOutcome')}</p> : <ProblemPanel error={error} context="operator" />)}
           <button type="submit" className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-aura-secondary px-4 py-2 text-sm font-semibold text-white shadow-sm transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none" disabled={!ready || busy}>{unknown ? t('op.tryAgain') : p.confirmLabel(values)}</button>
