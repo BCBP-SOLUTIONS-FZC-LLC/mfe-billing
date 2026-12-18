@@ -59,37 +59,39 @@ export function InvoicesPage({ hostedAllowList }: { hostedAllowList?: readonly s
         </section>
       )}
 
-      <section id="payment" className="rounded-[18px] border border-white/70 bg-aura-surface shadow-dash p-5 space-y-2" aria-labelledby="pm-h">
-        <h2 id="pm-h" className="text-base font-semibold text-aura-text">{t('invoices.paymentMethod')}</h2>
-        <Section q={pm}>
-          {(m) => m.items.length === 0 ? <p>{s?.provider === 'manual' ? t('invoices.invoicedByUs') : t('common.none')}</p> : (
-            <ul>{m.items.map((c) => {
-              const soon = c.expYear !== undefined && c.expMonth !== undefined && new Date(c.expYear, c.expMonth, 0).getTime() - Date.now() < 60 * 86_400_000
-              return <li key={c.id}>{c.brand} •••• {c.last4} {c.expMonth !== undefined && `${String(c.expMonth).padStart(2, '0')}/${c.expYear}`} {c.isDefault && <span className="badge">{t('invoices.default')}</span>} {soon && <span className="badge badge-warning">{t('invoices.expiresSoon')}</span>}</li>
-            })}</ul>
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+        <section id="payment" className="rounded-[18px] border border-white/70 bg-aura-surface shadow-dash p-5 space-y-2" aria-labelledby="pm-h">
+          <h2 id="pm-h" className="text-base font-semibold text-aura-text">{t('invoices.paymentMethod')}</h2>
+          <Section q={pm}>
+            {(m) => m.items.length === 0 ? <p>{s?.provider === 'manual' ? t('invoices.invoicedByUs') : t('common.none')}</p> : (
+              <ul>{m.items.map((c) => {
+                const soon = c.expYear !== undefined && c.expMonth !== undefined && new Date(c.expYear, c.expMonth, 0).getTime() - Date.now() < 60 * 86_400_000
+                return <li key={c.id}>{c.brand} •••• {c.last4} {c.expMonth !== undefined && `${String(c.expMonth).padStart(2, '0')}/${c.expYear}`} {c.isDefault && <span className="badge">{t('invoices.default')}</span>} {soon && <span className="badge badge-warning">{t('invoices.expiresSoon')}</span>}</li>
+              })}</ul>
+            )}
+          </Section>
+          {s && !(readOnly && hiddenInReadOnly('update_payment_method')) && (
+            <ActionGate sub={s} action="update_payment_method">{(p) => <button type="button" className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-aura-border bg-aura-surface px-3 py-1.5 text-sm font-medium text-aura-text transition-colors hover:bg-aura-hover disabled:cursor-not-allowed disabled:opacity-50" {...p} disabled={p.disabled || card.busy} onClick={() => void updateCard()}>{t('invoices.updateCard')}</button>}</ActionGate>
           )}
-        </Section>
-        {s && !(readOnly && hiddenInReadOnly('update_payment_method')) && (
-          <ActionGate sub={s} action="update_payment_method">{(p) => <button type="button" className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-aura-border bg-aura-surface px-3 py-1.5 text-sm font-medium text-aura-text transition-colors hover:bg-aura-hover disabled:cursor-not-allowed disabled:opacity-50" {...p} disabled={p.disabled || card.busy} onClick={() => void updateCard()}>{t('invoices.updateCard')}</button>}</ActionGate>
-        )}
-        {card.error && <ProblemPanel error={card.error} context="card" />}
-      </section>
+          {card.error && <ProblemPanel error={card.error} context="card" />}
+        </section>
 
-      <section className="rounded-[18px] border border-white/70 bg-aura-surface shadow-dash p-5 space-y-2" aria-labelledby="bc-h">
-        <h2 id="bc-h" className="text-base font-semibold text-aura-text">{t('invoices.contact')}</h2>
-        <Section q={contact}>
-          {(c) => editing ? <ContactForm initial={c} onDone={() => { setEditing(false); void qc.invalidateQueries({ queryKey: ['contact', tid] }) }} /> : (
-            <dl className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-1 [&>dd]:break-words">
-              <dt>{t('contact.name')}</dt><dd>{c.name ?? '—'}</dd>
-              <dt>{t('contact.email')}</dt><dd>{c.email ?? '—'}</dd>
-              <dt>{t('contact.company')}</dt><dd>{c.company ?? '—'}</dd>
-              <dt>{t('contact.country')}</dt><dd>{c.country ?? '—'}</dd>
-              <dt>{t('contact.taxId')}</dt><dd>{c.taxId ?? '—'}</dd>
-            </dl>
-          )}
-        </Section>
-        {s && !editing && !(readOnly && hiddenInReadOnly('edit_billing_contact')) && <ActionGate sub={s} action="edit_billing_contact">{(p) => <button type="button" className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-aura-border bg-aura-surface px-3 py-1.5 text-sm font-medium text-aura-text transition-colors hover:bg-aura-hover disabled:cursor-not-allowed disabled:opacity-50" {...p} onClick={() => setEditing(true)}>{t('invoices.editContact')}</button>}</ActionGate>}
-      </section>
+        <section className="rounded-[18px] border border-white/70 bg-aura-surface shadow-dash p-5 space-y-2" aria-labelledby="bc-h">
+          <h2 id="bc-h" className="text-base font-semibold text-aura-text">{t('invoices.contact')}</h2>
+          <Section q={contact}>
+            {(c) => editing ? <ContactForm initial={c} onDone={() => { setEditing(false); void qc.invalidateQueries({ queryKey: ['contact', tid] }) }} /> : (
+              <dl className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-1 [&>dd]:break-words">
+                <dt>{t('contact.name')}</dt><dd>{c.name ?? '—'}</dd>
+                <dt>{t('contact.email')}</dt><dd>{c.email ?? '—'}</dd>
+                <dt>{t('contact.company')}</dt><dd>{c.company ?? '—'}</dd>
+                <dt>{t('contact.country')}</dt><dd>{c.country ?? '—'}</dd>
+                <dt>{t('contact.taxId')}</dt><dd>{c.taxId ?? '—'}</dd>
+              </dl>
+            )}
+          </Section>
+          {s && !editing && !(readOnly && hiddenInReadOnly('edit_billing_contact')) && <ActionGate sub={s} action="edit_billing_contact">{(p) => <button type="button" className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-[var(--shell-info-bg,#0b7893)] bg-[var(--shell-info-bg,#0b7893)] px-3 py-1.5 text-sm font-medium text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50" {...p} onClick={() => setEditing(true)}>{t('invoices.editContact')}</button>}</ActionGate>}
+        </section>
+      </div>
 
       <section className="rounded-[18px] border border-white/70 bg-aura-surface shadow-dash p-5 space-y-2" aria-labelledby="inv-h">
         <h2 id="inv-h" className="text-base font-semibold text-aura-text">{t('invoices.list')}</h2>

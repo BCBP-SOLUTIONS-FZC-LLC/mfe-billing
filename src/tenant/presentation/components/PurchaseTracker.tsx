@@ -116,8 +116,8 @@ export function PurchaseTracker({ kind, purchaseId, initial, seatsAfter, limitBe
       {state === 'still_processing' && <p>{t('tracker.stillProcessing')}</p>}
       {state === 'paid_activating' && <p>{t('tracker.paidActivating')}</p>}
       {state === 'paid_slow' && <p>{t('tracker.paidSlow')}</p>}
-      {state === 'done' && <p className="text-success">{kind === 'seats' ? t('tracker.doneSeats', { seats: seatsAfter ?? purchase?.seatsAfter ?? 0 }) : t('tracker.doneAddon', { tokens: new Intl.NumberFormat().format(purchase?.tokensTotal ?? 0) })}</p>}
-      {state === 'failed' && <p className="text-error">{t('tracker.failed')}</p>}
+      {state === 'done' && <p className="text-status-success">{kind === 'seats' ? t('tracker.doneSeats', { seats: seatsAfter ?? purchase?.seatsAfter ?? 0 }) : t('tracker.doneAddon', { tokens: new Intl.NumberFormat().format(purchase?.tokensTotal ?? 0) })}</p>}
+      {state === 'failed' && <p className="text-status-error">{t('tracker.failed')}</p>}
       {state === 'not_completed' && <p>{t('tracker.notCompleted')}</p>}
       {state === 'unsupported_3ds' && <p>{t('tracker.unsupported3ds')}</p>}
       {state === 'needs_customer' && (

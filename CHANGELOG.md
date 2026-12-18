@@ -4,6 +4,13 @@ All notable changes are documented here. Format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Changed - 2026-12-18 - the shell's master CSS, and cards side by side
+
+- The local theme files and the daisyUI plugin are gone: tokens and component classes come from web-shell's master CSS (deploy the shell first). `tailwind.config.js` is the same file in every app.
+- Plan, Usage, Seats, Invoices and Add-ons put their paired cards side by side from `lg` up (subscription and limits, tokens and API requests, payment method and billing contact, packs and purchases).
+- Limit and usage bars use the Tenders gradient (amber near the limit, red over it); cards use the All tenders shadow.
+- Cancel subscription, Reduce seats and Edit contact take their colours from the shell variables (`--shell-danger-bg`, `--shell-info-bg`).
+
 ### Added - 2026-12-18 - AI quota entry points
 
 - `?from=ai-quota` on `/billing` and `/billing/add-ons` shows a one-line context banner (`AiQuotaBanner`). The deep links `/billing`, `/billing/add-ons` and `/billing/usage` are a contract with mfe-drafting (LLD §5.3), as is `period.end` of UM-T1 as the reset-date source.

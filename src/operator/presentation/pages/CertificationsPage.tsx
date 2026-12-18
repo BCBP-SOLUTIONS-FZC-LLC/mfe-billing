@@ -44,7 +44,7 @@ export function CertificationsPage() {
       <section className="rounded-[18px] border border-white/70 bg-aura-surface shadow-dash p-5 space-y-2" aria-labelledby="cs-h">
         <h2 id="cs-h" className="text-base font-semibold text-aura-text">{t('op.cert.submit')}</h2>
         <input type="file" accept="application/json,.json" aria-label={t('op.cert.file')} onChange={(e) => void onFile(e.target.files?.[0])} />
-        {err && <p role="alert" className="text-error">{t(err)}</p>}
+        {err && <p role="alert" className="text-status-error">{t(err)}</p>}
         {rec && (
           <div className="space-y-2">
             <p>{rec.provider} · {rec.adapter_version} · {rec.suite_version} · {t('op.cert.passFail', { pass: passed, fail: results.length - passed })}</p>
