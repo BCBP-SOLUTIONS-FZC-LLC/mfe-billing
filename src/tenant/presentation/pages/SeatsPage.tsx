@@ -61,7 +61,7 @@ export function SeatsPage() {
           {s && (
             <div className="flex gap-2">
               <ActionGate sub={s} action="buy_seats">{(p) => <button type="button" className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-aura-secondary px-4 py-2 text-sm font-semibold text-white shadow-sm transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none" {...p} onClick={() => setBuyOpen(true)}>{t('seats.buy')}</button>}</ActionGate>
-              <ActionGate sub={s} action="schedule_reduction">{(p) => <button type="button" className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-[var(--shell-danger-bg,#f03773)] bg-[var(--shell-danger-bg,#f03773)] px-3 py-1.5 text-sm font-medium text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50" {...p} onClick={() => setRedOpen(true)}>{t('seats.reduce')}</button>}</ActionGate>
+              <ActionGate sub={s} action="schedule_reduction">{(p) => <button type="button" className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-[var(--shell-danger-bg,#c71d58)] bg-[var(--shell-danger-bg,#c71d58)] px-3 py-1.5 text-sm font-medium text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50" {...p} onClick={() => setRedOpen(true)}>{t('seats.reduce')}</button>}</ActionGate>
             </div>
           )}
           {sub.isError && null}

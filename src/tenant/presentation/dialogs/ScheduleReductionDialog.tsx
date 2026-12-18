@@ -45,7 +45,7 @@ export function ScheduleReductionDialog({ open, onClose, sub }: { open: boolean;
           </label>
           {!valid && <p className="text-status-error text-sm">{t('errors.TARGET_NOT_BELOW_CURRENT')}</p>}
           {cmd.error && <ProblemPanel error={cmd.error} context="seats" />}
-          <button type="submit" className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-[var(--shell-danger-bg,#f03773)] px-4 py-2 text-sm font-semibold text-white shadow-sm transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none" disabled={!valid || cmd.busy}>{t('reduction.confirm')}</button>
+          <button type="submit" className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-[var(--shell-danger-bg,#c71d58)] px-4 py-2 text-sm font-semibold text-white shadow-sm transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none" disabled={!valid || cmd.busy}>{t('reduction.confirm')}</button>
         </form>
       )}
     </Dialog>

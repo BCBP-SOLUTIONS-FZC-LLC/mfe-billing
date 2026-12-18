@@ -89,7 +89,7 @@ export function InvoicesPage({ hostedAllowList }: { hostedAllowList?: readonly s
               </dl>
             )}
           </Section>
-          {s && !editing && !(readOnly && hiddenInReadOnly('edit_billing_contact')) && <ActionGate sub={s} action="edit_billing_contact">{(p) => <button type="button" className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-[var(--shell-info-bg,#0caedd)] bg-[var(--shell-info-bg,#0caedd)] px-3 py-1.5 text-sm font-medium text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50" {...p} onClick={() => setEditing(true)}>{t('invoices.editContact')}</button>}</ActionGate>}
+          {s && !editing && !(readOnly && hiddenInReadOnly('edit_billing_contact')) && <ActionGate sub={s} action="edit_billing_contact">{(p) => <button type="button" className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-[var(--shell-info-bg,#0b7893)] bg-[var(--shell-info-bg,#0b7893)] px-3 py-1.5 text-sm font-medium text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-50" {...p} onClick={() => setEditing(true)}>{t('invoices.editContact')}</button>}</ActionGate>}
         </section>
       </div>
 
