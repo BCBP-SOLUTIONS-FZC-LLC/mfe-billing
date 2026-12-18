@@ -4,6 +4,15 @@ All notable changes are documented here. Format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added - 2026-12-18 - AI quota entry points
+
+- `?from=ai-quota` on `/billing` and `/billing/add-ons` shows a one-line context banner (`AiQuotaBanner`). The deep links `/billing`, `/billing/add-ons` and `/billing/usage` are a contract with mfe-drafting (LLD §5.3), as is `period.end` of UM-T1 as the reset-date source.
+- Hand-off notes for web-shell and mfe-drafting, and the reply to mfe-drafting (`docs/handoff/`).
+
+### Changed - 2026-12-18 - dependencies
+
+- `@bcbp-solutions-fzc-llc/*` and the SDK peer dependency 1.0.0-alpha.12; React 19.3.1, react-router-dom 7.18.8, `@tanstack/react-query` 5.108.8, Playwright 1.66.1, `@testing-library/jest-dom` 8.0.0, TypeScript native 7.1.x and the other direct dependencies to latest. The SDK's `ApiClient` now requires `stream`, which both lazy clients forward.
+
 ### Changed - 2026-12-15
 
 - Dependencies: `github/codeql-action/upload-sarif` 4.39.6, `actions/setup-node` 7.2.0 and the `node:26-bookworm` base image digest `b355f0c` (replaces Dependabot PRs #3, #4, #5).

@@ -12,6 +12,7 @@ import { useEntitlements, useSeatUsage, useSubscription, useTenantInfo, useUsage
 import { ChangePlanDialog } from '../dialogs/ChangePlanDialog'
 import { CancelResumeDialogs } from '../dialogs/CancelResumeDialogs'
 import { useState } from 'react'
+import { AiQuotaBanner } from '../components/AiQuotaBanner'
 
 export function PlanPage() {
   const t = useMsg()
@@ -25,6 +26,7 @@ export function PlanPage() {
   const s = sub.data
   return (
     <div className="space-y-6">
+      <AiQuotaBanner />
       <h1 className="text-xl font-semibold text-aura-text">{t('plan.title')}</h1>
       <section aria-labelledby="sub-h" className="rounded-[18px] border border-white/70 bg-aura-surface shadow-dash p-5 space-y-3">
         <h2 id="sub-h" className="text-base font-semibold text-aura-text">{t('plan.subscription')}</h2>

@@ -10,7 +10,7 @@ import { startMockServer, type MockServer } from '../fixtures/mockServer'
 
 rs.setConfig({ testTimeout: 45_000 })
 let mock: MockServer | undefined
-afterEach(() => { cleanup(); mock?.stop(); mock = undefined; window.history.replaceState({}, '', '/') })
+afterEach(async () => { await mock?.idle(); cleanup(); mock?.stop(); mock = undefined; window.history.replaceState({}, '', '/') })
 
 async function open(route: string, platform: Parameters<typeof startPlatform>[0] = {}, fault?: string) {
   startPlatform(platform)
