@@ -16,6 +16,8 @@ export interface MockServer {
   calls(re: RegExp): Recorded[]
   /** Sends `x-mock-fault: <name>` on every request from now on (the mock's fault switch), or clears it. */
   fault(name: string | undefined): void
+  /** Resolves once no request is in flight (or after `timeoutMs`), so stopping the mock cannot fail a request the SDK would retry into the next test's mock. */
+  idle(timeoutMs?: number): Promise<void>
   stop(): void
 }
 
@@ -75,6 +77,7 @@ export async function startMockServer(): Promise<MockServer> {
   const { origin, child } = await spawnMock()
   const requests: Recorded[] = []
   let faultName: string | undefined
+  let pending = 0
   rs.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) => {
     const req = input instanceof Request ? input : undefined
     const url = new URL(req?.url ?? String(input), 'http://localhost')
@@ -86,13 +89,22 @@ export async function startMockServer(): Promise<MockServer> {
       query: url.search,
       headers: Object.fromEntries([...headers.entries()].map(([k, v]) => [k.toLowerCase(), v])),
     })
-    return forward(origin, url, headers, init, req)
+    pending++
+    return forward(origin, url, headers, init, req).finally(() => { pending-- })
   })
   return {
     origin,
     requests,
     calls: (re) => requests.filter((r) => re.test(`${r.method} ${r.path}`)),
     fault: (name) => { faultName = name },
+    idle: async (timeoutMs = 5_000) => {
+      const end = Date.now() + timeoutMs
+      let quiet = 0
+      while (quiet < 3 && Date.now() < end) {
+        await new Promise((r) => setTimeout(r, 10))
+        quiet = pending === 0 ? quiet + 1 : 0
+      }
+    },
     stop: () => { rs.unstubAllGlobals(); child.kill() },
   }
 }

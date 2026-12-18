@@ -12,7 +12,7 @@ const OPERATOR = { workspace: { realm: 'operators', trial: false, operator: true
 const ACME = '11111111-1111-4111-8111-111111111111'
 const REASON = 'Customer asked by ticket 4411'
 let mock: MockServer | undefined
-afterEach(() => { cleanup(); mock?.stop(); mock = undefined; window.history.replaceState({}, '', '/') })
+afterEach(async () => { await mock?.idle(); cleanup(); mock?.stop(); mock = undefined; window.history.replaceState({}, '', '/') })
 
 async function open(route: string, platform: Parameters<typeof startPlatform>[0] = OPERATOR) {
   startPlatform(platform)
