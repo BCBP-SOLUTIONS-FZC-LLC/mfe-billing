@@ -244,6 +244,10 @@ Defined once in `src/{tenant,operator}/app/routes.tsx` from the tables in spec ย
 
 Operator routes are as spec ยง4.3; every tenant page reads `?slug=`.
 
+**Deep-link contract with mfe-drafting (AI quota).** `/t/:slug/billing/add-ons` ("Buy tokens"), `/t/:slug/billing` ("Upgrade") and `/t/:slug/billing/usage` are linked from mfe-drafting's `QuotaNotice` on `429 QUOTA_EXHAUSTED`. Renaming or moving them is a breaking change for mfe-drafting. `/billing` and `/billing/add-ons` accept `?from=ai-quota` and show a one-line banner ("Your workspace has used its AI tokens for this period"); cosmetic, no API change.
+
+**Reset date source.** The token meter reads `period.end` from UM-T1 (`GET /api/v1/tenants/{id}/usage`); for `period.kind = conversion_split` the page shows "since upgrade {start}" instead of a reset date. Consumers must read `period.end` rather than computing the first of next month UTC.
+
 ---
 
 ## 6. Platform SDK usage

@@ -12,6 +12,7 @@ import { PurchaseTracker } from '../components/PurchaseTracker'
 import { useServices } from '../features/services'
 import { useAddonPurchases, useReadOnly, useSubscription, useTokenPacks, useUsage } from '../features/queries'
 import { useCommand } from '../features/useCommand'
+import { AiQuotaBanner } from '../components/AiQuotaBanner'
 
 const REASONS = ['owner_only', 'not_active', 'trial_inactive', 'unlimited_quota', 'collection_paused', 'not_available']
 
@@ -44,6 +45,7 @@ export function AddOnsPage({ hostedAllowList }: { hostedAllowList?: readonly str
 
   return (
     <div className="space-y-6">
+      <AiQuotaBanner />
       <h1 className="text-xl font-semibold text-aura-text">{t('addons.title')}</h1>
       <Section q={packs}>
         {(c) => {
