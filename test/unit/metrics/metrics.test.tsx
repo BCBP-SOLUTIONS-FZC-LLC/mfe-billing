@@ -12,7 +12,11 @@ import { ActionDialog } from '../../../src/operator/presentation/components/Acti
 import { makeHttp } from '../../../src/shared/infrastructure/api/scope'
 import { ApiFailure } from '../../../src/shared/domain/errors'
 import { NsProvider } from '../../../src/shared/lib/i18n'
-import { METRICS, OPERATOR_ACTIONS, configureTelemetry, metricName, metricPrefix, recordMetric, type Mfe } from '../../../src/shared/lib/telemetry'
+import { setTelemetry } from '../../../src/shared/application/telemetry'
+import { OPERATOR_ACTIONS } from '../../../src/operator/application/telemetry'
+import { metricName, metricPrefix, type Definition, type Mfe } from '../../../src/shared/infrastructure/telemetry/metrics'
+import { TENANT_METRICS, metricsTelemetry as tenantMetrics, tenantRecorder } from '../../../src/tenant/infrastructure/telemetry/metrics'
+import { OPERATOR_METRICS, metricsTelemetry as operatorMetrics, operatorRecorder } from '../../../src/operator/infrastructure/telemetry/metrics'
 import { platformNow, startPlatform } from '../../fixtures/platform'
 import { bare, inShell, series } from '../../fixtures/metrics'
 
@@ -28,19 +32,17 @@ type Registry = {
 }
 const registry = JSON.parse(readFileSync(join(ROOT, 'node_modules/@bcbp-solutions-fzc-llc/frontend-sdk/contracts/metric-registry.json'), 'utf8')) as Registry
 const registryNames = new Set(Array.isArray(registry.metrics) ? registry.metrics.map((m) => m.name) : Object.keys(registry.metrics))
-const KEYS = Object.keys(METRICS) as (keyof typeof METRICS)[]
-const MFES: Mfe[] = ['billing', 'billing-operator']
-/** Every (metric, remote) pair that exists: a metric recorded by one remote has no name in the other. */
-const PAIRS = KEYS.flatMap((k) => MFES.filter((m) => METRICS[k].mfe === 'both' || METRICS[k].mfe === m).map((m) => [k, m] as const))
+/** Every (remote, metric) pair that exists: each remote has its own set, so a metric one owns has no name in the other. */
+const SETS: readonly (readonly [Mfe, Record<string, Definition>])[] = [['billing', TENANT_METRICS], ['billing-operator', OPERATOR_METRICS]]
+const PAIRS = SETS.flatMap(([mfe, set]) => Object.entries(set).map(([key, def]) => ({ mfe, key, def, name: metricName(def, mfe) })))
 
-afterEach(() => configureTelemetry('billing'))
+afterEach(() => setTelemetry(tenantMetrics()))
 
 describe('metric definitions (observability standard)', () => {
   it('are Tier 3: billing_billing_* (tenant) or billing_operator_* (operator), never platform_*, a registry metric or a legacy name', () => {
     expect(metricPrefix('billing')).toBe('billing_billing_')
     expect(metricPrefix('billing-operator')).toBe('billing_operator_')
-    for (const [k, m] of PAIRS) {
-      const name = metricName(k, m)
+    for (const { name } of PAIRS) {
       expect(name, name).toMatch(/^billing_(billing|operator)_[a-z0-9_]+$/)
       expect(registryNames.has(name), name).toBe(false)
       expect(registry.legacyNames, name).not.toContain(name)
@@ -49,31 +51,31 @@ describe('metric definitions (observability standard)', () => {
   })
 
   it('end counters in _total and histograms in _seconds', () => {
-    for (const k of KEYS) expect(METRICS[k].suffix, k).toMatch(METRICS[k].type === 'counter' ? /_total$/ : /_seconds$/)
+    for (const { name, def } of PAIRS) expect(name, name).toMatch(def.type === 'counter' ? /_total$/ : /_seconds$/)
   })
 
   it('declare no central or prohibited label, at most 8, each with a closed value set from the registry vocabulary where there is one', () => {
-    for (const k of KEYS) {
-      const labels = Object.keys(METRICS[k].labels)
-      expect(labels.length, k).toBeLessThanOrEqual(8)
+    for (const { name, def } of PAIRS) {
+      const labels = Object.keys(def.labels)
+      expect(labels.length, name).toBeLessThanOrEqual(8)
       for (const label of labels) {
-        expect(label, k).toMatch(/^[a-z][a-z0-9_]*$/)
-        expect(registry.constLabels, k).not.toContain(label)
-        expect(registry.prohibitedLabels, k).not.toContain(label)
-        expect(registry.prohibitedLabelSuffixes.some((s) => label.endsWith(s)), `${k} ${label}`).toBe(false)
-        const values = (METRICS[k].labels as Record<string, readonly string[]>)[label]!
-        expect(values.length, `${k} ${label}`).toBeGreaterThan(0)
-        expect(new Set(values).size, `${k} ${label}: duplicate values`).toBe(values.length)
+        expect(label, name).toMatch(/^[a-z][a-z0-9_]*$/)
+        expect(registry.constLabels, name).not.toContain(label)
+        expect(registry.prohibitedLabels, name).not.toContain(label)
+        expect(registry.prohibitedLabelSuffixes.some((x) => label.endsWith(x)), `${name} ${label}`).toBe(false)
+        const values = def.labels[label]!
+        expect(values.length, `${name} ${label}`).toBeGreaterThan(0)
+        expect(new Set(values).size, `${name} ${label}: duplicate values`).toBe(values.length)
         const vocabulary = registry.labels[label]?.values
-        if (vocabulary) for (const v of values) expect(vocabulary, `${k} ${label}=${v}`).toContain(v)
+        if (vocabulary) for (const v of values) expect(vocabulary, `${name} ${label}=${v}`).toContain(v)
       }
     }
   })
 
   it('keep the series count per environment small (the product of each metric\'s label value sets)', () => {
-    for (const k of KEYS) {
-      const n = Object.values(METRICS[k].labels as Record<string, readonly string[]>).reduce((a, v) => a * v.length, 1)
-      expect(n, k).toBeLessThanOrEqual(200)
+    for (const { name, def } of PAIRS) {
+      const n = Object.values(def.labels).reduce((a, v) => a * v.length, 1)
+      expect(n, name).toBeLessThanOrEqual(200)
     }
   })
 
@@ -86,55 +88,54 @@ describe('metric definitions (observability standard)', () => {
       purchaseActivationDuration: { kind: 'addon' },
       operatorWrites: { action: 'invoice.refund', outcome: 'success' },
     }
-    for (const mfe of MFES) {
-      configureTelemetry(mfe)
-      for (const k of KEYS) recordMetric(k, 1, sample[k] as never)
-    }
+    const tenant = tenantRecorder() as (k: string, v: number, l: unknown) => void
+    const operator = operatorRecorder() as (k: string, v: number, l: unknown) => void
+    for (const k of Object.keys(TENANT_METRICS)) tenant(k, 1, sample[k])
+    for (const k of Object.keys(OPERATOR_METRICS)) operator(k, 1, sample[k])
     const inventory = renderMetricInventory()
-    for (const [k, m] of PAIRS) {
-      const name = metricName(k, m)
-      expect(inventory, name).toContain(`# TYPE ${name} ${METRICS[k].type}`)
-      for (const line of series(name)) expect(line).toMatch(new RegExp(`domain="billing",environment="test",.*service="${m}"`))
+    for (const { mfe, name, def } of PAIRS) {
+      expect(inventory, name).toContain(`# TYPE ${name} ${def.type}`)
+      for (const line of series(name)) expect(line).toMatch(new RegExp(`domain="billing",environment="test",.*service="${mfe}"`))
     }
-    // A metric one remote does not own is not recorded by the other.
-    expect(series('billing_billing_purchases_total').length).toBeGreaterThan(0)
-    expect(series('billing_operator_purchases_total')).toEqual([])
-    expect(series('billing_billing_writes_total')).toEqual([])
+  })
+
+  it('give each remote only its own metrics (the other remote\'s vocabulary stays out of its bundle)', () => {
+    expect(Object.keys(TENANT_METRICS).sort()).toEqual(['apiRequestDuration', 'apiRequests', 'purchaseActivationDuration', 'purchases'])
+    expect(Object.keys(OPERATOR_METRICS).sort()).toEqual(['apiRequestDuration', 'apiRequests', 'operatorWrites'])
   })
 
   it('match the inventory in docs/observability/metrics.md', () => {
     const doc = readFileSync(join(ROOT, 'docs/observability/metrics.md'), 'utf8')
     const rows = new Map([...doc.matchAll(/^\| `(billing_(?:billing|operator)_[a-z0-9_]+)` \| (\w+) \| (\w[\w-]*) \| ([^|]*) \| ([^|]*) \|$/gm)].map((m) => [m[1]!, m]))
-    expect([...rows.keys()].sort()).toEqual(PAIRS.map(([k, m]) => metricName(k, m)).sort())
-    for (const [k, m] of PAIRS) {
-      const row = rows.get(metricName(k, m))!
-      expect(row[2], k).toBe(METRICS[k].type)
-      expect(row[3], k).toBe(m)
-      const labels = Object.entries(METRICS[k].labels as Record<string, readonly string[]>)
+    expect([...rows.keys()].sort()).toEqual(PAIRS.map((p) => p.name).sort())
+    for (const { mfe, name, def } of PAIRS) {
+      const row = rows.get(name)!
+      expect(row[2], name).toBe(def.type)
+      expect(row[3], name).toBe(mfe)
+      const labels = Object.entries(def.labels)
         .map(([l, vs]) => (vs.length > 8 ? `\`${l}\` (${vs.length} values, see below)` : `\`${l}\` (${vs.map((v) => `\`${v}\``).join(', ')})`))
         .join(', ')
-      expect(row[4]!.trim(), k).toBe(labels || '—')
-      expect(row[5]!.trim(), k).toBe(METRICS[k].help)
+      expect(row[4]!.trim(), name).toBe(labels || '—')
+      expect(row[5]!.trim(), name).toBe(def.help)
     }
     for (const a of OPERATOR_ACTIONS) expect(doc, a).toContain(`\`${a}\``)
   })
 })
 
 describe('recording', () => {
-  it('records nothing before configureTelemetry, and nothing for a metric the other remote owns', async () => {
+  it('records nothing until the App wires a recorder, and nothing in the other remote\'s names', async () => {
     await inShell()
-    configureTelemetry('billing-operator')
-    recordMetric('purchases', 1, { kind: 'seats', outcome: 'success' })
+    // The tenant remote has no operator metric: its vocabulary has no `writes_total`.
+    expect(series('billing_billing_writes_total')).toEqual([])
     expect(series('billing_operator_purchases_total')).toEqual([])
-    expect(series('billing_billing_purchases_total')).toEqual([])
   })
 
   it('records nothing and warns once without the remote in the manifest (standalone)', () => {
     const { logs } = startPlatform()
-    configureTelemetry('billing')
+    const record = tenantRecorder()
     expect(() => {
-      recordMetric('purchases', 1, { kind: 'seats', outcome: 'success' })
-      recordMetric('purchases', 1, { kind: 'seats', outcome: 'success' })
+      record('purchases', 1, { kind: 'seats', outcome: 'success' })
+      record('purchases', 1, { kind: 'seats', outcome: 'success' })
     }).not.toThrow()
     expect(series('billing_billing_purchases_total')).toEqual([])
     expect(logs.filter((l) => l.message === 'billing metrics unavailable').length).toBeLessThanOrEqual(1)
@@ -142,14 +143,13 @@ describe('recording', () => {
 
   it('leaves run-time validation to the SDK: it drops a value outside a registry vocabulary', async () => {
     await inShell()
-    configureTelemetry('billing')
-    recordMetric('purchases', 1, { kind: 'seats', outcome: 'timeout' as never })
+    tenantRecorder()('purchases', 1, { kind: 'seats', outcome: 'timeout' as never })
     expect(series('billing_billing_purchases_total')).toEqual([])
   })
 
   it('counts and times each API call by the service that answered, never by route or tenant', async () => {
     await inShell()
-    configureTelemetry('billing')
+    setTelemetry(tenantMetrics())
     const ok = { get: async () => ({ data: {} }), post: async () => { throw Object.assign(new Error('x'), { status: 409 }) }, put: async () => { throw new Error('net') } } as never
     const http = makeHttp(ok, 'billing')
     await http.get('/v1/tenants/:id/subscription')
@@ -190,7 +190,7 @@ describe('operator writes', () => {
     ['a fault (5xx)', async () => { throw fail(503) }, 'error'],
   ] as const)('counts a write that ends in %s', async (_name, run, outcome) => {
     await inShell()
-    configureTelemetry('billing-operator')
+    setTelemetry(operatorMetrics())
     open(run)
     await submit()
     await waitFor(() => expect(series('billing_operator_writes_total').length).toBe(1))

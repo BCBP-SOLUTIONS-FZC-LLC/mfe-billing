@@ -4,6 +4,12 @@ All notable changes are documented here. Format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Changed - 2026-12-21 - Frontend Architecture Constitution
+
+- Presentation no longer touches browser storage or `window.location`. Metrics and session storage are ports in `src/shared/application` (`telemetry`, `sessionStore`) with SDK implementations in `src/shared/infrastructure`, wired once in each remote's `App`; `PlanPage` and the route guard use the router's hooks. Behaviour, routes and the `./App` contracts are unchanged.
+- The architecture test now enforces the constitution's layer rules (no SDK storage, metrics, tracing, logging, http, auth or config in presentation; no React, router, SDK or browser API in application and domain; only the two `App`s wire the implementations).
+- `docs/architecture/constitution-assessment.md` (assessment, violations, target diagram, folder plan, dependency cleanup, roadmap) and ADRs 0002 to 0008, including the approved deviations (no Zustand, rstest instead of Vitest, the SDK's i18n, the shell's master CSS until `platform-design-system` exists). The use-case layer is the open item (roadmap phase 2).
+
 ### Added - 2026-12-21 - Metrics under the Enterprise Platform Observability Standard
 
 - Both remotes record Tier 3, service-specific metrics through the SDK's `/metrics`: `billing_billing_*` (tenant) and `billing_operator_*` (operator). `api_requests_total` and `api_request_duration_seconds` (by answering service, method, outcome), `purchases_total` and `purchase_activation_duration_seconds` (the spec's 60 s target), and the operator's `writes_total` by action and outcome. No tenant, user or purchase id and no route is a label. The registry has no `billing` domain metric and a remote may not emit `platform_*`, so there is no Tier 1 or 2 use.

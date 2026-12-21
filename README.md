@@ -8,7 +8,7 @@ Commercial UI for the tender platform, built as **two Module Federation remotes 
 | `billing-operator` | `/operator/billing/*` | `BUILD_TARGET=operator` → `dist/operator` | 5011 |
 
 Design: `docs/lld/mfe-billing-lld.md`. Build prompts: `docs/prompts/mfe-billing-implementation-prompts.md`.
-Decisions: `docs/adr/`.
+Decisions: `docs/adr/`. Architecture assessment against the Frontend Architecture Constitution: `docs/architecture/constitution-assessment.md`. Metrics: `docs/observability/metrics.md`.
 
 ## Commands
 

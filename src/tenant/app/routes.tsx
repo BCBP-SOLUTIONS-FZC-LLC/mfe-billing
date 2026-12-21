@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { MFEErrorBoundary, useHasPermission, useRouteTemplate, useSessionContext } from '@bcbp-solutions-fzc-llc/frontend-sdk/react'
 import { PageFrame } from '../../shared/presentation/components/PageFrame'
 import { useMsg } from '../../shared/lib/i18n'
@@ -22,7 +22,7 @@ function Guard({ permission, template, children }: { permission: Permission; tem
   const [action, resource] = permission.split(':') as [string, string]
   const allowed = useHasPermission(action, resource)
   const ctx = useSessionContext()
-  const pathname = typeof window === 'undefined' ? '' : window.location.pathname
+  const { pathname } = useLocation()
   if (!ctx) return <Skeleton />
   if (!allowed) return <p role="alert" className="p-4">{t('common.notPermitted')}</p>
   return <MFEErrorBoundary mfe="billing" resetKeys={[pathname]}>{children}</MFEErrorBoundary>

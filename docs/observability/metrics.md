@@ -1,6 +1,6 @@
 # Metrics
 
-mfe-billing's metrics under the Enterprise Platform Observability Standard. They are defined in [`src/shared/lib/telemetry.ts`](../../src/shared/lib/telemetry.ts) and recorded through the platform SDK's `/metrics` (never a meter of our own). Each remote calls `configureTelemetry` once in its `App`; until then nothing is recorded.
+mfe-billing's metrics under the Enterprise Platform Observability Standard. The machinery and the API-call metrics are in [`src/shared/infrastructure/telemetry/metrics.ts`](../../src/shared/infrastructure/telemetry/metrics.ts); each remote defines its own beside its own code ([tenant](../../src/tenant/infrastructure/telemetry/metrics.ts), [operator](../../src/operator/infrastructure/telemetry/metrics.ts)), so one remote's vocabulary is never in the other's bundle. Presentation asks ports ([shared](../../src/shared/application/telemetry.ts), [tenant](../../src/tenant/application/telemetry.ts), [operator](../../src/operator/application/telemetry.ts)) and recorded through the platform SDK's `/metrics` (never a meter of our own). Each remote's `App` wires the implementation once (`setTelemetry(metricsTelemetry())`); until then the port is a no-op, so presentation and application never import the SDK.
 
 ## Tier
 
@@ -26,6 +26,7 @@ No tenant, user, purchase, invoice or request id is ever a label (the registry p
 | `billing_billing_purchase_activation_duration_seconds` | histogram | billing | `kind` (`seats`, `addon`) | Time from a purchase being confirmed by the provider to the purchase being in force (seats licensed, add-on limit raised): the spec's 60 s target. Only purchases that got there are recorded. |
 | `billing_operator_writes_total` | counter | billing-operator | `action` (26 values, see below), `outcome` (`success`, `failure`, `error`) | Operator writes that finished in the action dialog, by action and outcome: `success`, `failure` for a refusal for a reason (a 4xx), `error` for a fault or an unknown outcome (a 5xx, no response, a timeout; the write is never resent automatically). A write abandoned before sending is not counted. |
 
+
 `outcome` is the registry's vocabulary (`success`, `failure`, `error`). `failure` is the system saying no for a reason (a 4xx the service chose to send); `error` is a fault (a 5xx, no response, a timeout) or, for a purchase, an unknown end.
 
 `action` on `billing_operator_writes_total` is the operator write's id: `addon.grant`, `addon.remove`, `addon.trialcap`, `certification.review`, `certification.revoke`, `certification.submit`, `collection.pause`, `conversion.reverse`, `conversion.stub`, `ent.override.remove`, `ent.override.set`, `ent.trial.assign`, `ent.trial.purge`, `invoice.adjustment`, `invoice.disposition`, `invoice.refund`, `ledger.replay`, `plans.refresh`, `pricebook.pack`, `pricebook.price`, `recon.billing`, `recon.usage`, `saga.retry`, `shortfall.resolve`, `usage.correction`, `usage.limitsync`. It is typed (`OperatorAction`), so a new write must be added to the list, this section and the table in the same change.
@@ -48,7 +49,7 @@ None. LLD §18 listed planned names (`billing_purchase_total`, `billing_activati
 | Prohibited labels | No registry-prohibited name or suffix; at most 8 labels; a bounded value set for each; at most 200 series per metric |
 | Label vocabulary | Every label has a closed value set, enforced by `recordMetric`'s types; a label the registry defines (`outcome`) only uses the registry's values, and the SDK drops a value outside it at run time |
 | SDK compliance | With both remotes in the manifest, the SDK accepts every definition and a metric one remote owns is not recorded by the other |
-| Inventory | The table above matches `src/shared/lib/telemetry.ts` row for row, and every operator action is listed |
+| Inventory | The table above matches the three metrics files row for row, and every operator action is listed |
 | Behaviour | API calls, operator writes (success, 4xx, 5xx) and the standalone no-op are recorded as documented |
 
 ## Dashboards, alerts, recording rules and SLOs (proposals)
@@ -100,4 +101,4 @@ Thresholds are starting points. Browser metrics depend on consent, so absolute c
 
 ## Changing a metric
 
-Names, labels and their values are part of the observability contract. Adding a metric or a label value: add it to `src/shared/lib/telemetry.ts` and the table above in the same PR (the test fails otherwise). Renaming or removing one: emit the old and the new in parallel for a compatibility period, move dashboards, alerts, recording rules, SLOs and HPA references, mark the old one deprecated here, and remove it after the approved sunset period. A new `platform_*` or domain-shared (`billing_*`) metric is not ours to add: it goes to observability governance, with its definition, labels, allowed values and aggregation, first.
+Names, labels and their values are part of the observability contract. Adding a metric or a label value: add it to the remote's `infrastructure/telemetry/metrics.ts` (or the shared one, for a metric both record), its port, and the table above in the same PR (the test fails otherwise). Renaming or removing one: emit the old and the new in parallel for a compatibility period, move dashboards, alerts, recording rules, SLOs and HPA references, mark the old one deprecated here, and remove it after the approved sunset period. A new `platform_*` or domain-shared (`billing_*`) metric is not ours to add: it goes to observability governance, with its definition, labels, allowed values and aggregation, first.

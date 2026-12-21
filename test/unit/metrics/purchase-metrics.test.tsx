@@ -4,12 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, rs } from '@rstest/core'
 import { act, cleanup } from '@testing-library/react'
 import { PurchaseTracker } from '../../../src/tenant/presentation/components/PurchaseTracker'
 import { clearResume } from '../../../src/shared/lib/resume'
-import { configureTelemetry } from '../../../src/shared/lib/telemetry'
+import { setTelemetry } from '../../../src/shared/application/telemetry'
+import { metricsTelemetry } from '../../../src/tenant/infrastructure/telemetry/metrics'
 import { bare, inShell, series } from '../../fixtures/metrics'
 import { fakeServices, renderWithServices } from '../../fixtures/services'
 
 const settle = async (ms: number) => { await act(async () => { await rs.advanceTimersByTimeAsync(ms) }) }
-beforeEach(async () => { await inShell(); configureTelemetry('billing'); clearResume(); rs.useFakeTimers() })
+beforeEach(async () => { await inShell(); setTelemetry(metricsTelemetry()); clearResume(); rs.useFakeTimers() })
 afterEach(() => { cleanup(); rs.useRealTimers(); clearResume() })
 
 const seat = (status: string) => ({ id: 'sp1', kind: 'seats', status, seatsAfter: 52 })

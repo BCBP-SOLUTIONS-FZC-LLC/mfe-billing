@@ -6,7 +6,7 @@ import { ActionDialog } from '../../src/operator/presentation/components/ActionD
 import { NsProvider } from '../../src/shared/lib/i18n'
 import { ApiFailure, type AppError } from '../../src/shared/domain/errors'
 import type { IdempotencyKey } from '../../src/shared/domain/idempotency'
-import type { OperatorAction } from '../../src/shared/lib/telemetry'
+import type { OperatorAction } from '../../src/operator/application/telemetry'
 import { platformNow } from '../fixtures/platform'
 
 const REASON = 'Customer asked by ticket 4411'

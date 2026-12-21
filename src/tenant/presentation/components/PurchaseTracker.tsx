@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useMsg } from '../../../shared/lib/i18n'
-import { recordMetric } from '../../../shared/lib/telemetry'
+import { tenantTelemetry } from '../../application/telemetry'
 import { POLL_PLANS } from '../../../shared/domain/pollPlans'
 import { startPolling } from '../../../shared/lib/polling'
 import { newIdempotencyKey } from '../../../shared/domain/idempotency'
@@ -100,8 +100,8 @@ export function PurchaseTracker({ kind, purchaseId, initial, seatsAfter, limitBe
     const outcome = state === 'done' ? 'success' : state === 'failed' || state === 'not_completed' || state === 'unsupported_3ds' ? 'failure' : state === 'paid_slow' || state === 'still_processing' ? 'error' : undefined
     if (!outcome) return
     counted.current = true
-    recordMetric('purchases', 1, { kind, outcome })
-    if (state === 'done' && confirmedAt.current !== undefined) recordMetric('purchaseActivationDuration', (performance.now() - confirmedAt.current) / 1000, { kind })
+    tenantTelemetry().purchaseSettled({ kind, outcome })
+    if (state === 'done' && confirmedAt.current !== undefined) tenantTelemetry().purchaseActivated({ kind, seconds: (performance.now() - confirmedAt.current) / 1000 })
   }, [state, kind])
 
   useEffect(() => {

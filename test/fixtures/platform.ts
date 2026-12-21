@@ -1,6 +1,8 @@
 import { createTestPlatform } from '@bcbp-solutions-fzc-llc/frontend-sdk/testing'
 import { registerMessages as registerTenant } from '../../src/tenant/messages'
 import { registerMessages as registerOperator } from '../../src/operator/messages'
+import { setSessionStoreFactory } from '../../src/shared/application/sessionStore'
+import { createSessionStore } from '../../src/shared/infrastructure/storage/sessionStore'
 
 type Grant = `${string}:${string}`
 export type Grants = readonly Grant[]
@@ -19,6 +21,8 @@ export function startPlatform(o: Parameters<typeof createTestPlatform>[0] = {}) 
   const platform = createTestPlatform({ permissions: OWNER, context: { tenantId: TENANT_ID, slug: 'acme', roles: ['tenant_owner'] } as never, ...o })
   registerTenant()
   registerOperator()
+  // What each remote's App wires in production: session values live in the SDK's namespaced storage.
+  setSessionStoreFactory(createSessionStore)
   current = platform
   return platform
 }

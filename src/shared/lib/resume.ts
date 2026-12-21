@@ -1,12 +1,12 @@
 // What to resume after a provider redirect (spec §7.6): a purchase id in session storage, never in a URL.
-import { storage } from '@bcbp-solutions-fzc-llc/frontend-sdk/storage'
+import { sessionStore } from '../application/sessionStore'
 
 export interface ResumeToken {
   readonly kind: 'seats' | 'addon'
   readonly purchaseId: string
 }
 const KEY = 'resume'
-const store = () => storage('billing', { area: 'session' })
+const store = () => sessionStore('billing')
 export const saveResume = (t: ResumeToken) => store().set(KEY, t)
 export const readResume = (): ResumeToken | undefined => {
   const v = store().get<ResumeToken>(KEY)

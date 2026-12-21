@@ -1,7 +1,7 @@
 import type { ApiClient, ApiResponse, RequestOptions } from '@bcbp-solutions-fzc-llc/frontend-sdk/http'
 import { toAppError } from './problem'
 import { ApiFailure, isApiFailure, type ErrorSource } from '../../domain/errors'
-import { failureOutcome, recordMetric } from '../../lib/telemetry'
+import { failureOutcome, telemetry } from '../../application/telemetry'
 import type { IdempotencyKey } from '../../domain/idempotency'
 
 export { ApiFailure, isApiFailure }
@@ -22,8 +22,7 @@ export function makeHttp(client: ApiClient, source: ErrorSource): Http {
   const run = async <T>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', f: () => Promise<ApiResponse<T>>): Promise<ApiResponse<T>> => {
     const started = performance.now()
     const finish = (outcome: 'success' | 'failure' | 'error') => {
-      recordMetric('apiRequests', 1, { source, method, outcome })
-      recordMetric('apiRequestDuration', (performance.now() - started) / 1000, { source, outcome })
+      telemetry().apiCallFinished({ source, method, outcome, seconds: (performance.now() - started) / 1000 })
     }
     try {
       const r = await f()

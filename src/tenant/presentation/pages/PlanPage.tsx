@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useLocale } from '@bcbp-solutions-fzc-llc/frontend-sdk/react'
 import { useMsg } from '../../../shared/lib/i18n'
 import { LimitMeter } from '../../../shared/presentation/components/LimitMeter'
@@ -21,7 +21,8 @@ export function PlanPage() {
   const usage = useUsage()
   const seats = useSeatUsage()
   const info = useTenantInfo()
-  const [changeOpen, setChangeOpen] = useState(() => new URLSearchParams(window.location.search).has('change'))
+  const [params] = useSearchParams()
+  const [changeOpen, setChangeOpen] = useState(() => params.has('change'))
   const [cancelOpen, setCancelOpen] = useState<'cancel' | 'resume' | undefined>()
   const s = sub.data
   return (

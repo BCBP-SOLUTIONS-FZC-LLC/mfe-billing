@@ -68,6 +68,34 @@ describe('the two remotes stay apart (LLD §4.3)', () => {
   })
 })
 
+describe('Frontend Architecture Constitution: what each layer may touch', () => {
+  const layer = (name: string) => all.filter((f) => new RegExp(`^(tenant|operator|shared)/${name}/`).test(f.file))
+  const importsOf = (text: string) => [...code(text).matchAll(/(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/g)].map((m) => m[1]!)
+  const SDK_INFRA = /frontend-sdk\/(storage|metrics|tracing|logging|http|auth|config)$/
+
+  it('presentation uses no browser storage, metrics, tracing, logging, http, auth or config SDK module (it asks a port)', () => {
+    const hits = layer('presentation').flatMap((f) => importsOf(f.text).filter((i) => SDK_INFRA.test(i)).map((i) => `${f.file} -> ${i}`))
+    expect(hits).toEqual([])
+  })
+  it('presentation reads no window location or history (the router gives the path and the query)', () => {
+    const hits = layer('presentation').filter((f) => /\bwindow\.(location|history)\b/.test(code(f.text))).map((f) => f.file)
+    expect(hits).toEqual([])
+  })
+  it('application and domain import neither React nor the platform SDK nor the router', () => {
+    const hits = [...layer('application'), ...layer('domain')].flatMap((f) =>
+      importsOf(f.text).filter((i) => /^(react|react-dom|react-router-dom|@tanstack\/|@bcbp-solutions-fzc-llc\/)/.test(i)).map((i) => `${f.file} -> ${i}`))
+    expect(hits).toEqual([])
+  })
+  it('application and domain touch no browser API', () => {
+    const hits = [...layer('application'), ...layer('domain')].filter((f) => /\b(window|document|navigator|localStorage|sessionStorage|performance)\./.test(code(f.text))).map((f) => f.file)
+    expect(hits).toEqual([])
+  })
+  it('only the composition roots (each remote\'s App) wire the metrics and storage implementations', () => {
+    const wires = all.filter((f) => !f.file.includes('/infrastructure/')).filter((f) => /infrastructure\/(telemetry|storage)\//.test(code(f.text).match(/from\s+['"][^'"]*infrastructure\/(?:telemetry|storage)\/[^'"]*['"]/)?.[0] ?? '')).map((f) => f.file)
+    expect(wires.sort()).toEqual(['operator/App.tsx', 'tenant/App.tsx'])
+  })
+})
+
 describe('API templates', () => {
   const calls = (prefix: string) =>
     area(prefix)
