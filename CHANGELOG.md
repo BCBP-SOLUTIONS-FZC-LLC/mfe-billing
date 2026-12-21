@@ -4,6 +4,10 @@ All notable changes are documented here. Format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Changed - 2026-12-21 - CI gate jobs for the required check names
+
+- The branch ruleset requires `Build image (cache)`, `Trivy CVE scan` and `Smoke tests`, which only mfe-admin's single-image pipeline produces; here the matrix reports `... (tenant)` and `... (operator)`, so those three checks stayed "Expected" forever. Three small gate jobs now carry the required names and pass only when both matrix jobs passed. They can go when the ruleset lists the matrix names.
+
 ### Added - 2026-12-21 - Logs and traces through the platform SDK
 
 - Structured logs (API faults, purchase outcome, operator writes, a rejected provider URL) and two spans (`billing.purchase.activation`, `billing.operator.write`) go out through `frontend-sdk/logging` and `/tracing`, behind the same telemetry ports as the metrics. Attributes are bounded; no ids, routes or URLs. Listed in `docs/observability/metrics.md`.
