@@ -1,6 +1,5 @@
 import { useRef, useState } from 'react'
 import { useMsg } from '../../../shared/lib/i18n'
-import { useLocale } from '@bcbp-solutions-fzc-llc/frontend-sdk/react'
 import { Dialog } from '../../../shared/presentation/components/Dialog'
 import { ProblemPanel } from '../../../shared/presentation/components/ProblemPanel'
 import { intentKeys } from '../../../shared/domain/idempotency'
@@ -8,12 +7,13 @@ import type { Subscription } from '../../domain/types'
 import { useServices } from '../features/services'
 import { invalidateBilling, useQueryClient, useTenantId } from '../features/queries'
 import { useCommand } from '../features/useCommand'
+import { useFormat } from '../../../shared/presentation/format'
 
 const REASONS = ['too_expensive', 'missing_features', 'switching_vendor', 'no_longer_needed', 'other'] as const
 
 export function CancelResumeDialogs({ mode, onClose, sub }: { mode: 'cancel' | 'resume' | undefined; onClose: () => void; sub: Subscription }) {
   const t = useMsg()
-  const { locale } = useLocale()
+  const f = useFormat()
   const { billing } = useServices()
   const qc = useQueryClient()
   const tid = useTenantId()
@@ -21,7 +21,7 @@ export function CancelResumeDialogs({ mode, onClose, sub }: { mode: 'cancel' | '
   const [comment, setComment] = useState('')
   const cmd = useCommand()
   const keys = useRef(intentKeys())
-  const end = sub.currentPeriodEnd ? new Date(sub.currentPeriodEnd).toLocaleDateString(locale) : ''
+  const end = sub.currentPeriodEnd ? f.date(sub.currentPeriodEnd) : ''
   const rv = sub.recordVersion ?? 0
 
   async function submit() {

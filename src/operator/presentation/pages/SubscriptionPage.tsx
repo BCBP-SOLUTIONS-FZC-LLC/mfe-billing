@@ -1,4 +1,3 @@
-import { useLocale } from '@bcbp-solutions-fzc-llc/frontend-sdk/react'
 import { useMsg } from '../../../shared/lib/i18n'
 import { Section } from '../../../shared/presentation/components/Section'
 import { Money } from '../../../shared/presentation/components/Money'
@@ -7,6 +6,7 @@ import { canReverse } from '../../domain/rules'
 import { ActionButton } from '../components/ActionButton'
 import { asEnum } from '../components/ActionDialog'
 import { failureOf, useOps, useOpsQuery, useRefresh, useTenant } from '../features/queries'
+import { useFormat } from '../../../shared/presentation/format'
 
 type Rec = Record<string, unknown>
 const rec = (v: unknown): Rec | undefined => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Rec) : undefined)
@@ -14,13 +14,13 @@ const str = (v: unknown) => (typeof v === 'string' ? v : undefined)
 
 export function SubscriptionPage() {
   const t = useMsg()
-  const { locale } = useLocale()
+  const f = useFormat()
   const ops = useOps()
   const { tenantId } = useTenant()
   const refresh = useRefresh('subscription', tenantId)
   const q = useOpsQuery(['subscription', tenantId], () => ops.billing.getSubscription(tenantId))
   const none = q.isError && failureOf(q.error)?.code === 'SUBSCRIPTION_NOT_FOUND'
-  const d = (iso?: string) => (iso ? new Date(iso).toLocaleString(locale) : '—')
+  const d = (iso?: string) => (iso ? f.dateTime(iso) : '—')
   const stub = (
     <ActionButton label={t('op.sub.stub')} variant="primary" action="conversion.stub" title={t('op.sub.stub')}
       fields={[{ name: 'plan', label: t('upgrade.plan'), type: 'select', required: true, options: ['starter', 'pro', 'enterprise'].map((p) => ({ value: p, label: p })) }, { name: 'interval', label: t('upgrade.interval'), type: 'select', required: true, options: [{ value: 'month', label: t('interval.month') }, { value: 'year', label: t('interval.year') }] }, { name: 'seats', label: t('upgrade.seats'), type: 'number', required: true }]}

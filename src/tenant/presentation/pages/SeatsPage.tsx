@@ -1,6 +1,5 @@
 import { useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { useLocale } from '@bcbp-solutions-fzc-llc/frontend-sdk/react'
 import { useMsg } from '../../../shared/lib/i18n'
 import { LimitMeter } from '../../../shared/presentation/components/LimitMeter'
 import { Money } from '../../../shared/presentation/components/Money'
@@ -14,10 +13,11 @@ import { ScheduleReductionDialog } from '../dialogs/ScheduleReductionDialog'
 import { useServices } from '../features/services'
 import { invalidateBilling, useQueryClient, useReadOnly, useSeatPurchases, useSeatUsage, useSubscription, useTenantId } from '../features/queries'
 import { useCommand } from '../features/useCommand'
+import { useFormat } from '../../../shared/presentation/format'
 
 export function SeatsPage() {
   const t = useMsg()
-  const { locale } = useLocale()
+  const f = useFormat()
   const { billing } = useServices()
   const qc = useQueryClient()
   const tid = useTenantId()
@@ -49,7 +49,7 @@ export function SeatsPage() {
                   <p className="text-sm text-aura-muted">{t('seats.hardCap')}</p>
                   {x.scheduledReduction && (
                     <div className="alert alert-info alert-soft" role="status">
-                      <span>{t('plan.reducingTo', { seats: x.scheduledReduction.targetSeats ?? 0, date: x.scheduledReduction.effectiveAt ? new Date(x.scheduledReduction.effectiveAt).toLocaleDateString(locale) : '' })}</span>
+                      <span>{t('plan.reducingTo', { seats: x.scheduledReduction.targetSeats ?? 0, date: x.scheduledReduction.effectiveAt ? f.date(x.scheduledReduction.effectiveAt) : '' })}</span>
                       <button type="button" className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-aura-border bg-aura-surface px-3 py-1.5 text-sm font-medium text-aura-text transition-colors hover:bg-aura-hover disabled:cursor-not-allowed disabled:opacity-50" disabled={cancel.busy || readOnly} {...(readOnly ? { title: t('common.readOnlyTooltip') } : {})} onClick={() => void cancel.run(async () => { await billing.cancelReduction(reductionKeys.current.for(`${x.recordVersion ?? 0}:${x.scheduledReduction?.targetSeats ?? 0}`)); reductionKeys.current.reset(); invalidateBilling(qc, tid) })}>{t('seats.cancelReduction')}</button>
                     </div>
                   )}
@@ -75,7 +75,7 @@ export function SeatsPage() {
                 <div className="overflow-x-auto"><table className="data-table">
                   <caption className="sr-only">{t('seats.history')}</caption>
                   <thead><tr><th>{t('common.date')}</th><th>{t('seats.colSeats')}</th><th>{t('common.amount')}</th><th>{t('common.status')}</th></tr></thead>
-                  <tbody>{rows.map((r) => <tr key={r.id}><td>{r.createdAt ? new Date(r.createdAt).toLocaleDateString(locale) : '—'}</td><td>{r.seatsAfter ?? '—'}</td><td><Money value={r.amount} /></td><td>{t(`purchaseStatus.${r.status}`)}</td></tr>)}</tbody>
+                  <tbody>{rows.map((r) => <tr key={r.id}><td>{r.createdAt ? f.date(r.createdAt) : '—'}</td><td>{r.seatsAfter ?? '—'}</td><td><Money value={r.amount} /></td><td>{t(`purchaseStatus.${r.status}`)}</td></tr>)}</tbody>
                 </table></div>
               )
             }}

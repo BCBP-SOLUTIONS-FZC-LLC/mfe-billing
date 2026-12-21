@@ -96,6 +96,31 @@ describe('Frontend Architecture Constitution: what each layer may touch', () => 
   })
 })
 
+describe('the platform SDK is used, not reimplemented (platform-reactcommon)', () => {
+  const offenders = (pattern: RegExp, allowed: string[] = []) => all.filter((f) => pattern.test(code(f.text)) && !allowed.includes(f.file)).map((f) => f.file)
+
+  it('formats dates, numbers and money with frontend-sdk/i18n (formatDate, formatNumber, formatMoney), not Intl or toLocale*String', () => {
+    // The one exception: the currency's minor-unit digits (a domain rule the SDK does not expose) ask Intl for a currency it does not list.
+    expect(offenders(/new Intl\.|\.toLocale(Date|Time)?String\(|\.toLocaleUpperCase\(|\.toLocaleLowerCase\(/, ['shared/domain/money.ts'])).toEqual([])
+  })
+  it('uses the SDK formatters only through shared/presentation/format (one place for the minor-unit division)', () => {
+    expect(offenders(/\b(formatDate|formatNumber|formatMoney)\b[^\n]*frontend-sdk\/i18n|frontend-sdk\/i18n[^\n]*\b(formatDate|formatNumber|formatMoney)\b/, ['shared/presentation/format.ts'])).toEqual([])
+  })
+  it('takes UI text from the SDK catalogue (useT), not a second i18n library or the browser language', () => {
+    expect(offenders(/from ['"](i18next|react-i18next|react-intl|@formatjs\/[^'"]+)['"]/)).toEqual([])
+    expect(offenders(/navigator\.languages?\b|document\.documentElement\.lang\b/)).toEqual([])
+  })
+  it('calls APIs through the SDK ApiClient, not fetch, XHR or another HTTP library', () => {
+    expect(offenders(/\bfetch\(|XMLHttpRequest|from ['"](axios|ky|swr)['"]/)).toEqual([])
+  })
+  it('reads the permission, read-only state, session and sign-out from the SDK, not from a role table of its own', () => {
+    expect(offenders(/\b(tenant_owner|tenant_admin|tender_admin)\b/)).toEqual([])
+  })
+  it('does not rebuild what the SDK owns: online state, redirect safety for in-app paths, trusted types, HTML sanitising', () => {
+    expect(offenders(/navigator\.onLine|addEventListener\(['"](online|offline)['"]|sanitizeHtml|trustedTypes|DOMPurify/)).toEqual([])
+  })
+})
+
 describe('API templates', () => {
   const calls = (prefix: string) =>
     area(prefix)

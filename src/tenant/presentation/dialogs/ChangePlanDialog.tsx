@@ -1,12 +1,11 @@
 import { useRef, useState } from 'react'
-import { useLocale, useRefreshSessionContext } from '@bcbp-solutions-fzc-llc/frontend-sdk/react'
+import { useRefreshSessionContext } from '@bcbp-solutions-fzc-llc/frontend-sdk/react'
 import { navigate } from '@bcbp-solutions-fzc-llc/frontend-sdk/nav'
 import { useMsg } from '../../../shared/lib/i18n'
 import { Dialog } from '../../../shared/presentation/components/Dialog'
 import { Money } from '../../../shared/presentation/components/Money'
 import { PreviewConfirm } from '../../../shared/presentation/components/PreviewConfirm'
 import { ProblemPanel } from '../../../shared/presentation/components/ProblemPanel'
-import { formatMoney } from '../../../shared/domain/money'
 import { intentKeys } from '../../../shared/domain/idempotency'
 import { planDirection } from '../../domain/rules'
 import { PLAN_CATALOGUE } from '../../domain/planCatalogue'
@@ -14,13 +13,14 @@ import type { PlanChangeOutcome, PlanChangePreview, Subscription } from '../../d
 import { useServices } from '../features/services'
 import { invalidateBilling, useQueryClient, useTenantId } from '../features/queries'
 import { useCommand } from '../features/useCommand'
+import { useFormat } from '../../../shared/presentation/format'
 
 // Fix-it links for downgrade blockers (COM-UX-11). An unknown blocker shows its text with no link.
 const FIXES: Readonly<Record<string, { path: string; key: string }>> = { sso_idp_configured: { path: '/admin/settings/sso', key: 'changePlan.fix.sso' } }
 
 export function ChangePlanDialog({ open, onClose, sub }: { open: boolean; onClose: () => void; sub: Subscription }) {
   const t = useMsg()
-  const { locale } = useLocale()
+  const f = useFormat()
   const { billing } = useServices()
   const qc = useQueryClient()
   const tid = useTenantId()
@@ -38,7 +38,7 @@ export function ChangePlanDialog({ open, onClose, sub }: { open: boolean; onClos
     setOutcome(undefined)
     const p = await load.run(() => billing.previewPlanChange(plan))
     if (!p) return
-    if (refreshing && preview?.amountDueNow && p.amountDueNow && p.amountDueNow.amountMinor !== preview.amountDueNow.amountMinor) setChanged(t('preview.amountChanged', { amount: formatMoney(p.amountDueNow, locale) }))
+    if (refreshing && preview?.amountDueNow && p.amountDueNow && p.amountDueNow.amountMinor !== preview.amountDueNow.amountMinor) setChanged(t('preview.amountChanged', { amount: f.money(p.amountDueNow) }))
     else setChanged(undefined)
     setPreview(p)
   }
@@ -66,7 +66,7 @@ export function ChangePlanDialog({ open, onClose, sub }: { open: boolean; onClos
     <Dialog title={t('changePlan.title')} open={open} onClose={close}>
       {outcome ? (
         <div role="status" className="space-y-2">
-          <p>{outcome.kind === 'applied' ? t('changePlan.applied') : outcome.kind === 'scheduled' ? t('changePlan.scheduled', { date: outcome.effectiveAt ? new Date(outcome.effectiveAt).toLocaleDateString(locale) : '' }) : outcome.kind === 'pending_payment' ? t('changePlan.pending') : t('changePlan.unsupported3ds')}</p>
+          <p>{outcome.kind === 'applied' ? t('changePlan.applied') : outcome.kind === 'scheduled' ? t('changePlan.scheduled', { date: outcome.effectiveAt ? f.date(outcome.effectiveAt) : '' }) : outcome.kind === 'pending_payment' ? t('changePlan.pending') : t('changePlan.unsupported3ds')}</p>
         </div>
       ) : (
         <>
@@ -83,7 +83,7 @@ export function ChangePlanDialog({ open, onClose, sub }: { open: boolean; onClos
           {preview && (
             <PreviewConfirm
               {...(preview.expiresAt ? { expiresAt: preview.expiresAt } : {})}
-              confirmLabel={preview.direction === 'downgrade' ? t('changePlan.confirmDowngrade') : preview.amountDueNow ? t('changePlan.confirmPay', { amount: formatMoney(preview.amountDueNow, locale) }) : t('changePlan.confirm')}
+              confirmLabel={preview.direction === 'downgrade' ? t('changePlan.confirmDowngrade') : preview.amountDueNow ? t('changePlan.confirmPay', { amount: f.money(preview.amountDueNow) }) : t('changePlan.confirm')}
               disabled={!preview.allowed}
               busy={commit.busy}
               onConfirm={() => void confirm()}
@@ -92,7 +92,7 @@ export function ChangePlanDialog({ open, onClose, sub }: { open: boolean; onClos
             >
               {preview.direction === 'downgrade' ? (
                 <div className="space-y-2">
-                  <p>{t('changePlan.takesEffect', { date: preview.effectiveAt ? new Date(preview.effectiveAt).toLocaleDateString(locale) : '' })}</p>
+                  <p>{t('changePlan.takesEffect', { date: preview.effectiveAt ? f.date(preview.effectiveAt) : '' })}</p>
                   {preview.blockers.length > 0 && (
                     <ul className="list-disc pl-5" data-testid="blockers">
                       {preview.blockers.map((b) => (

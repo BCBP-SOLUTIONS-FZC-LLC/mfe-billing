@@ -1,15 +1,15 @@
 import { Link } from 'react-router-dom'
-import { useLocale } from '@bcbp-solutions-fzc-llc/frontend-sdk/react'
 import { useMsg } from '../../../shared/lib/i18n'
 import { LimitMeter } from '../../../shared/presentation/components/LimitMeter'
 import { Section } from '../../../shared/presentation/components/Section'
 import { useUsage } from '../features/queries'
+import { useFormat } from '../../../shared/presentation/format'
 
 export function UsagePage() {
   const t = useMsg()
-  const { locale } = useLocale()
+  const f = useFormat()
   const usage = useUsage()
-  const d = (iso: string) => new Date(iso).toLocaleDateString(locale, { timeZone: 'UTC' })
+  const d = (iso: string) => f.dateUtc(iso)
   return (
     <div className="space-y-6">
       <h1 className="text-xl font-semibold text-aura-text">{t('usage.title')}</h1>
@@ -22,7 +22,7 @@ export function UsagePage() {
                 <h2 id="tok-h" className="sr-only">{t('limit.tokens')}</h2>
                 <LimitMeter label={t('limit.tokens')} used={u.tokens.used} limit={u.tokens.limit} status={u.tokens.status} {...(u.tokens.planQuota && u.tokens.addon ? { split: { planUsed: u.tokens.planQuota.used, addonUsed: u.tokens.addon.used } } : {})} />
                 {u.tokens.planQuota && u.tokens.addon && (
-                  <p className="text-sm">{t('usage.split', { plan: new Intl.NumberFormat().format(u.tokens.planQuota.used), addon: new Intl.NumberFormat().format(u.tokens.addon.used), left: new Intl.NumberFormat().format(u.tokens.addon.balanceRemaining) })}</p>
+                  <p className="text-sm">{t('usage.split', { plan: f.number(u.tokens.planQuota.used), addon: f.number(u.tokens.addon.used), left: f.number(u.tokens.addon.balanceRemaining) })}</p>
                 )}
                 {u.tokens.status === 'exceeded' && <p role="status" className="alert alert-error alert-soft">{t('usage.exceeded', { date: u.period ? d(u.period.end) : '' })} <Link className="link" to="/billing/add-ons">{t('usage.buyTokens')}</Link> · <Link className="link" to="/billing?change=1">{t('usage.upgrade')}</Link></p>}
               </section>
@@ -30,7 +30,7 @@ export function UsagePage() {
                 <h2 id="api-h" className="sr-only">{t('limit.apiRequests')}</h2>
                 <LimitMeter label={t('limit.apiRequests')} used={u.api.used} limit={u.api.limit} status={u.api.status} />
                 {u.api.rateLimitRps !== undefined && <p className="text-sm">{t('limit.perSecond', { n: u.api.rateLimitRps })}</p>}
-                {u.api.sampledAt && <p className="text-sm text-aura-muted">{t('usage.sampledAt', { at: new Date(u.api.sampledAt).toLocaleTimeString(locale) })}</p>}
+                {u.api.sampledAt && <p className="text-sm text-aura-muted">{t('usage.sampledAt', { at: f.time(u.api.sampledAt) })}</p>}
               </section>
             </div>
             {u.modelTier && <p>{t('limit.modelTier')}: <span className="capitalize">{u.modelTier}</span></p>}

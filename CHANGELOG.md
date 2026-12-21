@@ -4,6 +4,11 @@ All notable changes are documented here. Format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Changed - 2026-12-21 - Use the platform SDK's formatters
+
+- Dates, numbers and amounts are formatted with the SDK's `formatDate`, `formatNumber` and `formatMoney` (through `useFormat` in `shared/presentation/format.ts`), not `Intl` or `toLocale*String`; the domain's own currency formatter is gone. Output is the same in English; a locale change now reaches every figure the way the shell's does.
+- The architecture test fails on a reimplementation of what the SDK provides (display formatting, a second i18n library, `fetch`, a role table, online state, sanitising). ADR 0009 lists what was compared with the SDK and why the rest stays (error mapping, the hosted-URL allow-list, idempotency keys, polling).
+
 ### Changed - 2026-12-21 - Frontend Architecture Constitution
 
 - Presentation no longer touches browser storage or `window.location`. Metrics and session storage are ports in `src/shared/application` (`telemetry`, `sessionStore`) with SDK implementations in `src/shared/infrastructure`, wired once in each remote's `App`; `PlanPage` and the route guard use the router's hooks. Behaviour, routes and the `./App` contracts are unchanged.

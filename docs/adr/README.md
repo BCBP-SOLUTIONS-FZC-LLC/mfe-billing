@@ -12,3 +12,4 @@ Decisions behind mfe-billing's structure. The assessment against the Frontend Ar
 | [0006](0006-observability-platform-sdk.md) | Observability through the platform SDK; the shell owns the provider | Accepted |
 | [0007](0007-localization-platform-sdk.md) | Localization through the platform SDK, not i18next | Accepted |
 | [0008](0008-test-tooling.md) | rstest, React Testing Library, Playwright with axe | Accepted (deviation) |
+| [0009](0009-use-the-sdk-do-not-reimplement.md) | Use platform-reactcommon (the SDK); keep only what it does not provide | Accepted |

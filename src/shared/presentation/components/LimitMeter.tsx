@@ -1,6 +1,7 @@
 import { meterState } from '../../domain/meter'
 import { useMsg } from '../../lib/i18n'
 import type { MeterStatus } from '../../domain/meter'
+import { useFormat } from '../format'
 
 export interface LimitMeterProps {
   readonly label: string
@@ -12,10 +13,9 @@ export interface LimitMeterProps {
   readonly split?: { readonly planUsed: number; readonly addonUsed: number }
 }
 
-const fmt = (n: number) => new Intl.NumberFormat().format(n)
-
 export function LimitMeter({ label, used, limit, status, split }: LimitMeterProps) {
   const t = useMsg()
+  const fmt = useFormat().number
   const state = status && status !== 'unknown' ? status : meterState(used, limit)
   const text = limit === null ? t('meter.usedUnlimited', { used: fmt(used) }) : t('meter.usedOf', { used: fmt(used), limit: fmt(limit) })
   const pct = limit === null || limit <= 0 ? 0 : Math.min(100, Math.round((used / limit) * 100))

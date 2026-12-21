@@ -1,5 +1,5 @@
 import { useMsg } from '../../lib/i18n'
-import { useLocale } from '@bcbp-solutions-fzc-llc/frontend-sdk/react'
+import { useFormat } from '../format'
 
 export interface StatusChipProps {
   readonly status: string
@@ -10,7 +10,7 @@ export interface StatusChipProps {
 /** Text plus shape, never colour alone. "Ends on {date}" for active with auto-renew off. */
 export function StatusChip({ status, trial, autoRenew = true, endsOn }: StatusChipProps) {
   const t = useMsg()
-  const { locale } = useLocale()
+  const f = useFormat()
   let key = `status.${status}`
   let cls = 'badge-neutral'
   if (status === 'none' && trial) key = 'status.trial'
@@ -19,6 +19,6 @@ export function StatusChip({ status, trial, autoRenew = true, endsOn }: StatusCh
   if (status === 'cancelled' || status === 'ended') cls = 'badge-error'
   let text = t(key)
   if (text === key) text = t('status.unknown')
-  if (status === 'active' && !autoRenew && endsOn) text = t('status.endsOn', { date: new Date(endsOn).toLocaleDateString(locale) })
+  if (status === 'active' && !autoRenew && endsOn) text = t('status.endsOn', { date: f.date(endsOn) })
   return <span className={`badge ${cls}`} data-testid="status-chip">{text}</span>
 }

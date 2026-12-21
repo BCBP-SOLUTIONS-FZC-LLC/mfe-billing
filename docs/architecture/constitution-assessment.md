@@ -22,7 +22,7 @@ mfe-billing was built layered from its first commit (LLD §3), so the starting p
 | Runtime configuration | `/config/runtime.json` through the SDK; the hosted-payment allow-list is a runtime flag; no environment value in the bundle (the rules test and `bundle-isolation` check) | Compliant |
 | Module Federation: runtime-configurable remotes | Both remotes are named in the shell's `/remotes/manifest.json` (SDK `loadRemote`, SRI integrity); `remote-manifest-entry.json` is produced per build | Compliant |
 | Authentication centralised in the shell | SDK hooks only; no MFE-local auth; the rules test forbids token reads | Compliant |
-| Shared libraries: no domain logic shared | Platform SDK, webpack preset and ESLint plugin only. `src/shared` is inside this repo and holds no other domain's logic | Compliant |
+| Shared libraries: no domain logic shared; use the platform's, do not reimplement | Platform SDK, webpack preset and ESLint plugin only; `src/shared` is inside this repo and holds no other domain's logic. An audit against the SDK found date, number and money formatting duplicated (now the SDK's, ADR 0009); everything else billing keeps has no SDK counterpart | Compliant after this change |
 | Design system | `platform-design-system` does not exist yet; the remotes use the shell's master CSS (Tailwind tokens and component classes owned by web-shell) | **Interim** (ADR 0005) |
 | Observability | Error boundaries per route (`MFEErrorBoundary`), SDK logging and tracing, Tier 3 metrics under the Observability Standard (`docs/observability/metrics.md`); the shell owns the provider and the OTLP export | Compliant (ADR 0006) |
 | Accessibility (WCAG 2.1 AA) | axe-core over every page state in Chromium and WebKit (light and dark, 360 px) | Compliant |
@@ -48,6 +48,7 @@ mfe-billing was built layered from its first commit (LLD §3), so the starting p
 | V8 | Vitest not used | Low | Approved deviation (ADR 0008) |
 | V9 | i18next not used | Low | Approved deviation (ADR 0007): the SDK i18n is the platform framework |
 | V10 | The constitution's single `src/` tree does not fit two remotes in one repo | Low | Recorded (ADR 0001, ADR 0002) |
+| V12 | Display formatting reimplemented over `Intl` and `toLocale*String` (about 20 sites and a currency formatter in the domain) instead of the SDK's `formatDate`, `formatNumber`, `formatMoney` | Medium | **Fixed** (ADR 0009): `shared/presentation/format.ts`, and a rule in the architecture test |
 | V11 | `redirectToProvider` (`window.location.assign`) is called from presentation | Low | Accepted: one audited sink behind an allow-list, tested as the only location sink (ADR 0002). Moving it behind a port is phase 3 |
 
 ## 3. Target architecture
@@ -108,4 +109,4 @@ Guards that keep it clean (all in CI):
 
 ## 7. Architecture decision records
 
-[`docs/adr/`](../adr/README.md): 0001 two remotes, one repo (existing), 0002 layered structure per remote, 0003 use cases, 0004 client state, 0005 design system, 0006 observability, 0007 localization, 0008 test tooling.
+[`docs/adr/`](../adr/README.md): 0001 two remotes, one repo (existing), 0002 layered structure per remote, 0003 use cases, 0004 client state, 0005 design system, 0006 observability, 0007 localization, 0008 test tooling, 0009 use the SDK, do not reimplement it.

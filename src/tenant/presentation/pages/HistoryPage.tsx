@@ -1,11 +1,11 @@
-import { useLocale } from '@bcbp-solutions-fzc-llc/frontend-sdk/react'
 import { useMsg } from '../../../shared/lib/i18n'
 import { Section } from '../../../shared/presentation/components/Section'
 import { useHistory } from '../features/queries'
+import { useFormat } from '../../../shared/presentation/format'
 
 export function HistoryPage() {
   const t = useMsg()
-  const { locale } = useLocale()
+  const f = useFormat()
   const q = useHistory()
   const label = (prefix: string, v: string | undefined) => (v ? (t(`${prefix}.${v}`) !== `${prefix}.${v}` ? t(`${prefix}.${v}`) : v) : '—')
   return (
@@ -21,7 +21,7 @@ export function HistoryPage() {
               <tbody>
                 {rows.map((r, i) => (
                   <tr key={`${r.at}-${i}`}>
-                    <td>{r.at ? new Date(r.at).toLocaleString(locale) : '—'}</td>
+                    <td>{r.at ? f.dateTime(r.at) : '—'}</td>
                     <td>{label('status', r.fromStatus)} → {label('status', r.toStatus)}</td>
                     <td>{r.fromPlan ?? '—'} → {r.toPlan ?? '—'}</td>
                     <td>{r.fromSeats ?? '—'} → {r.toSeats ?? '—'}</td>
