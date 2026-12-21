@@ -4,6 +4,11 @@ All notable changes are documented here. Format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added - 2026-12-21 - Metrics under the Enterprise Platform Observability Standard
+
+- Both remotes record Tier 3, service-specific metrics through the SDK's `/metrics`: `billing_billing_*` (tenant) and `billing_operator_*` (operator). `api_requests_total` and `api_request_duration_seconds` (by answering service, method, outcome), `purchases_total` and `purchase_activation_duration_seconds` (the spec's 60 s target), and the operator's `writes_total` by action and outcome. No tenant, user or purchase id and no route is a label. The registry has no `billing` domain metric and a remote may not emit `platform_*`, so there is no Tier 1 or 2 use.
+- `docs/observability/metrics.md`: inventory, tier rationale, recording rules, alert and SLO proposals, runbook and the rules for changing a metric. CI (`test/unit/metrics`) checks namespace, suffixes, required and prohibited labels, label vocabulary, SDK acceptance and that the inventory matches the code. LLD section 18 points there. No earlier metric was ever emitted, so there is nothing to migrate.
+
 ### Changed - 2026-12-18 - the shell's master CSS, and cards side by side
 
 - The local theme files and the daisyUI plugin are gone: tokens and component classes come from web-shell's master CSS (deploy the shell first). `tailwind.config.js` is the same file in every app.

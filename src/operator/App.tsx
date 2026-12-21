@@ -4,8 +4,11 @@ import { BrowserRouter, useInRouterContext } from 'react-router-dom'
 import { NsProvider } from '../shared/lib/i18n'
 import { OperatorProviders } from './app/providers/OperatorProviders'
 import { OperatorRoutes } from './app/routes'
+import { configureTelemetry } from '../shared/lib/telemetry'
 import './messages'
 import '../shared/styles/index.css'
+
+configureTelemetry('billing-operator')
 
 export default function App() {
   const inner = (

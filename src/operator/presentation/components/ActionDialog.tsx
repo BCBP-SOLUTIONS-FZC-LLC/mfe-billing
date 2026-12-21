@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useBeforeAuthRedirect, useStepUp } from '@bcbp-solutions-fzc-llc/frontend-sdk/react'
 import { storage } from '@bcbp-solutions-fzc-llc/frontend-sdk/storage'
 import { useMsg } from '../../../shared/lib/i18n'
+import { failureOutcome, recordMetric, type OperatorAction } from '../../../shared/lib/telemetry'
 import { Dialog } from '../../../shared/presentation/components/Dialog'
 import { ProblemPanel } from '../../../shared/presentation/components/ProblemPanel'
 import { intentKeys, type IdempotencyKey } from '../../../shared/domain/idempotency'
@@ -24,8 +25,8 @@ export interface Field {
 export type Values = Readonly<Record<string, string>>
 
 export interface ActionDialogProps<R> {
-  /** Stable id used for the step-up policy and the draft key, e.g. 'invoice.refund'. */
-  readonly action: string
+  /** Stable id used for the step-up policy, the draft key and the write metric, e.g. 'invoice.refund'. */
+  readonly action: OperatorAction
   readonly title: string
   readonly open: boolean
   readonly onClose: () => void
@@ -88,10 +89,13 @@ export function ActionDialog<R>(p: ActionDialogProps<R>) {
       // Same input => same key, so an explicit "Try again" replays instead of acting twice.
       const key = keys.current.for(JSON.stringify([values, reason.trim()]))
       const r = await p.run(values, reason.trim(), key)
+      recordMetric('operatorWrites', 1, { action: p.action, outcome: 'success' })
       setDone(true)
       p.onDone?.(r)
     } catch (e) {
-      setError(isApiFailure(e) ? e.app : UNKNOWN)
+      const app = isApiFailure(e) ? e.app : UNKNOWN
+      recordMetric('operatorWrites', 1, { action: p.action, outcome: isUnknownOutcome(app) ? 'error' : failureOutcome(app.status) })
+      setError(app)
     } finally {
       setBusy(false)
     }

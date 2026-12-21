@@ -682,7 +682,7 @@ Timeout, `NetworkError`, or `5xx` (excluding gateway denies) on a purchase/write
 ## 18. Observability
 
 * Logger per build (`getLogger({mfe})`): events `purchase.started|confirmed|failed|unknown_outcome|slow_activation`, `return.handled`, `operator.write.sent|conflict|failed`, each with ids and codes only.
-* Metrics (`getServiceMeter`): `billing_purchase_total{kind,result}`, `billing_activation_seconds{kind}` (histogram, from `confirmed` to `activationDone` — directly measures the spec's ≤60 s target and the 2-minute give-up), `billing_preview_refresh_total`, `billing_api_error_total{code,source}`, `operator_write_total{action,result}`. `renderMetricInventory` test keeps the list honest.
+* Metrics (`getServiceMeter`), all Tier 3 under the Enterprise Platform Observability Standard: `billing_billing_*` (tenant) and `billing_operator_*` (operator): `api_requests_total`, `api_request_duration_seconds`, `purchases_total{kind,outcome}`, `purchase_activation_duration_seconds{kind}` (from `confirmed` to in force: the spec's ≤60 s target and the 2-minute give-up), `billing_operator_writes_total{action,outcome}`. The inventory, rules, dashboards, alerts, SLOs and runbook are in `docs/observability/metrics.md`; `test/unit/metrics` keeps it honest. (Supersedes the first draft's `billing_purchase_total` and others, which were never emitted.)
 * Traces: `traceId` from problem responses is attached to the log event and shown to the user for support.
 * Frontend error rate and `paid_slow` count feed the Commercial on-call dashboard (owner: Commercial team).
 

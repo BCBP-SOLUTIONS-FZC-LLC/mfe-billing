@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useMsg } from '../../../shared/lib/i18n'
+import { recordMetric } from '../../../shared/lib/telemetry'
 import { POLL_PLANS } from '../../../shared/domain/pollPlans'
 import { startPolling } from '../../../shared/lib/polling'
 import { newIdempotencyKey } from '../../../shared/domain/idempotency'
@@ -89,6 +90,19 @@ export function PurchaseTracker({ kind, purchaseId, initial, seatsAfter, limitBe
     budgetMs: POLL_PLANS.purchaseTerminal.budgetMs,
     hostedPaymentAvailable: kind === 'addon',
   })
+
+  // One purchase is counted once, when its tracker settles; the activation time from the moment it was confirmed.
+  const confirmedAt = useRef<number | undefined>(undefined)
+  const counted = useRef(false)
+  useEffect(() => {
+    if (state === 'paid_activating' && confirmedAt.current === undefined) confirmedAt.current = performance.now()
+    if (counted.current) return
+    const outcome = state === 'done' ? 'success' : state === 'failed' || state === 'not_completed' || state === 'unsupported_3ds' ? 'failure' : state === 'paid_slow' || state === 'still_processing' ? 'error' : undefined
+    if (!outcome) return
+    counted.current = true
+    recordMetric('purchases', 1, { kind, outcome })
+    if (state === 'done' && confirmedAt.current !== undefined) recordMetric('purchaseActivationDuration', (performance.now() - confirmedAt.current) / 1000, { kind })
+  }, [state, kind])
 
   useEffect(() => {
     if (TRACKER_TERMINAL.includes(state) || state === 'paid_slow') {
