@@ -32,6 +32,11 @@ All notable changes are documented here. Format follows [Keep a Changelog](https
 - Limit and usage bars use the Tenders gradient (amber near the limit, red over it); cards use the All tenders shadow.
 - Cancel subscription, Reduce seats and Edit contact take their colours from the shell variables (`--shell-danger-bg`, `--shell-info-bg`).
 
+### Changed - 2026-12-21 - AI quota banner
+
+- The `?from=ai-quota` banner now says why AI generation stopped, shows the reset date from `period.end` (UM-T1, never computed here) and the token meter from `resources.llm_tokens`, and offers Buy tokens and Upgrade to a user who may `manage:subscription` (owner, admin); anyone else is told to ask the workspace owner or an admin. It also appears on `/billing/usage` now, not only `/billing` and `/billing/add-ons`.
+- Tests: the banner with and without the parameter, on all three pages, for owner, admin and member, and with usage unreadable; the three deep links as a contract; the banner in the axe browser spec.
+
 ### Added - 2026-12-18 - AI quota entry points
 
 - `?from=ai-quota` on `/billing` and `/billing/add-ons` shows a one-line context banner (`AiQuotaBanner`). The deep links `/billing`, `/billing/add-ons` and `/billing/usage` are a contract with mfe-drafting (LLD §5.3), as is `period.end` of UM-T1 as the reset-date source.

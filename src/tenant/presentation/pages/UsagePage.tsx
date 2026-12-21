@@ -3,6 +3,7 @@ import { useMsg } from '../../../shared/lib/i18n'
 import { LimitMeter } from '../../../shared/presentation/components/LimitMeter'
 import { Section } from '../../../shared/presentation/components/Section'
 import { useUsage } from '../features/queries'
+import { AiQuotaBanner } from '../components/AiQuotaBanner'
 import { useFormat } from '../../../shared/presentation/format'
 
 export function UsagePage() {
@@ -12,6 +13,7 @@ export function UsagePage() {
   const d = (iso: string) => f.dateUtc(iso)
   return (
     <div className="space-y-6">
+      <AiQuotaBanner />
       <h1 className="text-xl font-semibold text-aura-text">{t('usage.title')}</h1>
       <Section q={usage} context="usage">
         {(u) => (
