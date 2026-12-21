@@ -82,8 +82,6 @@ describe('metric definitions (observability standard)', () => {
   it('are accepted by the SDK, which injects domain, service and environment', async () => {
     await inShell()
     const sample: Record<string, Record<string, string>> = {
-      apiRequests: { source: 'billing', method: 'GET', outcome: 'success' },
-      apiRequestDuration: { source: 'billing', outcome: 'success' },
       purchases: { kind: 'seats', outcome: 'success' },
       purchaseActivationDuration: { kind: 'addon' },
       operatorWrites: { action: 'invoice.refund', outcome: 'success' },
@@ -100,8 +98,8 @@ describe('metric definitions (observability standard)', () => {
   })
 
   it('give each remote only its own metrics (the other remote\'s vocabulary stays out of its bundle)', () => {
-    expect(Object.keys(TENANT_METRICS).sort()).toEqual(['apiRequestDuration', 'apiRequests', 'purchaseActivationDuration', 'purchases'])
-    expect(Object.keys(OPERATOR_METRICS).sort()).toEqual(['apiRequestDuration', 'apiRequests', 'operatorWrites'])
+    expect(Object.keys(TENANT_METRICS).sort()).toEqual(['purchaseActivationDuration', 'purchases'])
+    expect(Object.keys(OPERATOR_METRICS).sort()).toEqual(['operatorWrites'])
   })
 
   it('match the inventory in docs/observability/metrics.md', () => {
@@ -147,19 +145,11 @@ describe('recording', () => {
     expect(series('billing_billing_purchases_total')).toEqual([])
   })
 
-  it('counts and times each API call by the service that answered, never by route or tenant', async () => {
+  it('does not count API calls itself: the SDK\'s HTTP client records platform_web_http_client_* for every call', async () => {
     await inShell()
     setTelemetry(tenantMetrics())
-    const ok = { get: async () => ({ data: {} }), post: async () => { throw Object.assign(new Error('x'), { status: 409 }) }, put: async () => { throw new Error('net') } } as never
-    const http = makeHttp(ok, 'billing')
-    await http.get('/v1/tenants/:id/subscription')
-    await http.post('/v1/tenants/:id/seats').catch(() => undefined)
-    await http.put('/v1/tenants/:id/billing-contact').catch(() => undefined)
-    const lines = bare(series('billing_billing_api_requests_total'))
-    expect(lines).toHaveLength(3)
-    expect(lines.every((l) => /service="billing"/.test(l) && !/tenant|route|path/.test(l))).toBe(true)
-    expect(lines.some((l) => l.includes('method="GET"') && l.includes('outcome="success"'))).toBe(true)
-    expect(series('billing_billing_api_request_duration_seconds_count').length).toBeGreaterThan(0)
+    await makeHttp({ get: async () => ({ data: {} }) } as never, 'billing').get('/v1/tenants/:id/subscription')
+    expect(renderMetricInventory()).not.toMatch(/billing_(billing|operator)_api_/)
   })
 })
 

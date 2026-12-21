@@ -1,13 +1,12 @@
-// The operator remote's metrics (`billing_operator_*`): the shared API-call metrics and its writes. Tier 3; see
+// The operator remote's metrics (`billing_operator_*`): its writes. Tier 3; see
 // src/shared/infrastructure/telemetry/metrics.ts for the tiering and the rules, docs/observability/metrics.md for
 // the inventory.
-import { API_METRICS, OUTCOME, createRecorder, sharedTelemetry, type Definition } from '../../../shared/infrastructure/telemetry/metrics'
+import { OUTCOME, createRecorder, sharedTelemetry, type Definition } from '../../../shared/infrastructure/telemetry/metrics'
 import { OPERATOR_ACTIONS, type OperatorTelemetry } from '../../application/telemetry'
 
 export const OPERATOR_MFE = 'billing-operator'
 
 export const OPERATOR_METRICS = {
-  ...API_METRICS,
   operatorWrites: {
     suffix: 'writes_total',
     type: 'counter',
@@ -21,7 +20,7 @@ export const operatorRecorder = () => createRecorder(OPERATOR_MFE, OPERATOR_METR
 /** The OperatorTelemetry port over the SDK's metrics. */
 export function metricsTelemetry(): OperatorTelemetry {
   const record = operatorRecorder()
-  const shared = sharedTelemetry(record, OPERATOR_MFE)
+  const shared = sharedTelemetry(OPERATOR_MFE)
   return {
     ...shared,
     operatorWriteFinished: ({ action, outcome, code }) => {

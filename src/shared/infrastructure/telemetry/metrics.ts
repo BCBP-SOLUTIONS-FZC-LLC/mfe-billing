@@ -19,14 +19,12 @@
 import { getServiceMeter, type Counter, type Histogram } from '@bcbp-solutions-fzc-llc/frontend-sdk/metrics'
 import { getLogger } from '@bcbp-solutions-fzc-llc/frontend-sdk/logging'
 import { getTracer, withSpan } from '@bcbp-solutions-fzc-llc/frontend-sdk/tracing'
-import type { ErrorSource } from '../../domain/errors'
 import type { SharedTelemetry } from '../../application/telemetry'
 
 export type Mfe = 'billing' | 'billing-operator'
 /** The domain in both remotes' manifest entries (`ownerDomain`), until the SDK registry has `commercial`. */
 export const DOMAIN = 'billing'
 
-export const SOURCES: readonly ErrorSource[] = ['billing', 'entitlements', 'usage', 'gateway', 'iam', 'unknown']
 export const OUTCOME = ['success', 'failure', 'error'] as const
 
 export type Definition = {
@@ -37,22 +35,6 @@ export type Definition = {
   /** Label name → its closed set of values (bounded cardinality). */
   readonly labels: Readonly<Record<string, readonly string[]>>
 }
-
-/** The API-call metrics both remotes record. */
-export const API_METRICS = {
-  apiRequests: {
-    suffix: 'api_requests_total',
-    type: 'counter',
-    help: "API calls that finished, by the service that answered (`source`), HTTP method and outcome: `success`, `failure` for a refusal for a reason (a 4xx the service chose to send), `error` for a fault (a 5xx, no response, a client timeout). Calls the SDK retried count once, by their last result. Never the route, tenant or user.",
-    labels: { source: SOURCES, method: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], outcome: OUTCOME },
-  },
-  apiRequestDuration: {
-    suffix: 'api_request_duration_seconds',
-    type: 'histogram',
-    help: 'Time from sending an API call (retries included) to its final result, by the service that answered and outcome.',
-    labels: { source: SOURCES, outcome: OUTCOME },
-  },
-} as const satisfies Record<string, Definition>
 
 type LabelsOf<M extends Record<string, Definition>, K extends keyof M> = { [L in keyof M[K]['labels']]: M[K]['labels'][L] extends readonly (infer V)[] ? V : never }
 
@@ -103,13 +85,12 @@ export function createRecorder<M extends Record<string, Definition>>(mfe: Mfe, m
  * The shared port's implementation. Metrics, logs and traces all leave through the platform SDK (`/metrics`,
  * `/logging`, `/tracing`): nothing here writes to the console or talks to OpenTelemetry directly. The SDK owns the
  * transport, the consent check, the redaction and the trace context; `mfe` only scopes the records.
+ *
+ * API calls are not counted here: the SDK's HTTP client records `platform_web_http_client_*` (Tier 1) for every call,
+ * by route and `mfe`, so a second counter would only duplicate it. A failed call is logged instead.
  */
-export function sharedTelemetry(record: ReturnType<typeof createRecorder<typeof API_METRICS>>, mfe: Mfe): SharedTelemetry {
+export function sharedTelemetry(mfe: Mfe): SharedTelemetry {
   return {
-    apiCallFinished({ source, method, outcome, seconds }) {
-      record('apiRequests', 1, { source: source as ErrorSource, method, outcome })
-      record('apiRequestDuration', seconds, { source: source as ErrorSource, outcome })
-    },
     log(level, message, attrs) {
       getLogger({ mfe })[level](message, attrs)
     },

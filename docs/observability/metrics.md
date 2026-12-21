@@ -1,6 +1,6 @@
 # Metrics
 
-mfe-billing's metrics under the Enterprise Platform Observability Standard. The machinery and the API-call metrics are in [`src/shared/infrastructure/telemetry/metrics.ts`](../../src/shared/infrastructure/telemetry/metrics.ts); each remote defines its own beside its own code ([tenant](../../src/tenant/infrastructure/telemetry/metrics.ts), [operator](../../src/operator/infrastructure/telemetry/metrics.ts)), so one remote's vocabulary is never in the other's bundle. Presentation asks ports ([shared](../../src/shared/application/telemetry.ts), [tenant](../../src/tenant/application/telemetry.ts), [operator](../../src/operator/application/telemetry.ts)) and recorded through the platform SDK's `/metrics` (never a meter of our own). Each remote's `App` wires the implementation once (`setTelemetry(metricsTelemetry())`); until then the port is a no-op, so presentation and application never import the SDK.
+mfe-billing's metrics under the Enterprise Platform Observability Standard. The machinery is in [`src/shared/infrastructure/telemetry/metrics.ts`](../../src/shared/infrastructure/telemetry/metrics.ts); each remote defines its own beside its own code ([tenant](../../src/tenant/infrastructure/telemetry/metrics.ts), [operator](../../src/operator/infrastructure/telemetry/metrics.ts)), so one remote's vocabulary is never in the other's bundle. Presentation asks ports ([shared](../../src/shared/application/telemetry.ts), [tenant](../../src/tenant/application/telemetry.ts), [operator](../../src/operator/application/telemetry.ts)) and recorded through the platform SDK's `/metrics` (never a meter of our own). Each remote's `App` wires the implementation once (`setTelemetry(metricsTelemetry())`); until then the port is a no-op, so presentation and application never import the SDK.
 
 ## Tier
 
@@ -18,10 +18,6 @@ No tenant, user, purchase, invoice or request id is ever a label (the registry p
 
 | Metric | Type | Remote | Labels (allowed values) | Meaning |
 |---|---|---|---|---|
-| `billing_billing_api_requests_total` | counter | billing | `source` (`billing`, `entitlements`, `usage`, `gateway`, `iam`, `unknown`), `method` (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`), `outcome` (`success`, `failure`, `error`) | API calls that finished, by the service that answered (`source`), HTTP method and outcome: `success`, `failure` for a refusal for a reason (a 4xx the service chose to send), `error` for a fault (a 5xx, no response, a client timeout). Calls the SDK retried count once, by their last result. Never the route, tenant or user. |
-| `billing_operator_api_requests_total` | counter | billing-operator | `source` (`billing`, `entitlements`, `usage`, `gateway`, `iam`, `unknown`), `method` (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`), `outcome` (`success`, `failure`, `error`) | API calls that finished, by the service that answered (`source`), HTTP method and outcome: `success`, `failure` for a refusal for a reason (a 4xx the service chose to send), `error` for a fault (a 5xx, no response, a client timeout). Calls the SDK retried count once, by their last result. Never the route, tenant or user. |
-| `billing_billing_api_request_duration_seconds` | histogram | billing | `source` (`billing`, `entitlements`, `usage`, `gateway`, `iam`, `unknown`), `outcome` (`success`, `failure`, `error`) | Time from sending an API call (retries included) to its final result, by the service that answered and outcome. |
-| `billing_operator_api_request_duration_seconds` | histogram | billing-operator | `source` (`billing`, `entitlements`, `usage`, `gateway`, `iam`, `unknown`), `outcome` (`success`, `failure`, `error`) | Time from sending an API call (retries included) to its final result, by the service that answered and outcome. |
 | `billing_billing_purchases_total` | counter | billing | `kind` (`seats`, `addon`), `outcome` (`success`, `failure`, `error`) | Seat and token add-on purchases the tracker followed to the end, by kind and outcome: `success` is in force (the activation rule passed), `failure` is declined, expired, cancelled or needs 3-D Secure the page cannot do, `error` is paid but not in force within the wait, or still pending when the wait ran out. A purchase is counted once, when its tracker settles. |
 | `billing_billing_purchase_activation_duration_seconds` | histogram | billing | `kind` (`seats`, `addon`) | Time from a purchase being confirmed by the provider to the purchase being in force (seats licensed, add-on limit raised): the spec's 60 s target. Only purchases that got there are recorded. |
 | `billing_operator_writes_total` | counter | billing-operator | `action` (26 values, see below), `outcome` (`success`, `failure`, `error`) | Operator writes that finished in the action dialog, by action and outcome: `success`, `failure` for a refusal for a reason (a 4xx), `error` for a fault or an unknown outcome (a 5xx, no response, a timeout; the write is never resent automatically). A write abandoned before sending is not counted. |
@@ -31,11 +27,11 @@ No tenant, user, purchase, invoice or request id is ever a label (the registry p
 
 `action` on `billing_operator_writes_total` is the operator write's id: `addon.grant`, `addon.remove`, `addon.trialcap`, `certification.review`, `certification.revoke`, `certification.submit`, `collection.pause`, `conversion.reverse`, `conversion.stub`, `ent.override.remove`, `ent.override.set`, `ent.trial.assign`, `ent.trial.purge`, `invoice.adjustment`, `invoice.disposition`, `invoice.refund`, `ledger.replay`, `plans.refresh`, `pricebook.pack`, `pricebook.price`, `recon.billing`, `recon.usage`, `saga.retry`, `shortfall.resolve`, `usage.correction`, `usage.limitsync`. It is typed (`OperatorAction`), so a new write must be added to the list, this section and the table in the same change.
 
-Plus `domain`, `service` and `environment` on every series (SDK). Cardinality per environment: the API counter is at most 6 sources x 5 methods x 3 outcomes = 90 series per remote, its histogram 18 series x buckets; purchases 6; activation time 2; operator writes 26 x 3 = 78.
+Plus `domain`, `service` and `environment` on every series (SDK). Cardinality per environment: purchases 6; activation time 2; operator writes 26 x 3 = 78.
 
 ## Migration from earlier names
 
-None. LLD §18 listed planned names (`billing_purchase_total`, `billing_activation_seconds`, `billing_preview_refresh_total`, `billing_api_error_total`, `operator_write_total`); none was ever emitted, so there is nothing to run in parallel and no sunset period. They are replaced by the names above, which follow the standard, and the LLD now points here. `billing_preview_refresh_total` and `billing_api_error_total` have no counterpart: previews are ordinary API calls (covered by `api_requests_total`), and an error code is unbounded as a label.
+None. LLD §18 listed planned names (`billing_purchase_total`, `billing_activation_seconds`, `billing_preview_refresh_total`, `billing_api_error_total`, `operator_write_total`); none was ever emitted, so there is nothing to run in parallel and no sunset period. They are replaced by the names above, which follow the standard, and the LLD now points here. `billing_preview_refresh_total` and `billing_api_error_total` have no counterpart: previews are ordinary API calls (covered by the SDK's `platform_web_http_client_*`), and an error code is unbounded as a label.
 
 ## Rules (checked in CI)
 
@@ -50,7 +46,7 @@ None. LLD §18 listed planned names (`billing_purchase_total`, `billing_activati
 | Label vocabulary | Every label has a closed value set, enforced by `recordMetric`'s types; a label the registry defines (`outcome`) only uses the registry's values, and the SDK drops a value outside it at run time |
 | SDK compliance | With both remotes in the manifest, the SDK accepts every definition and a metric one remote owns is not recorded by the other |
 | Inventory | The table above matches the three metrics files row for row, and every operator action is listed |
-| Behaviour | API calls, operator writes (success, 4xx, 5xx) and the standalone no-op are recorded as documented |
+| Behaviour | Operator writes (success, 4xx, 5xx), purchases and the standalone no-op are recorded as documented |
 
 ## Logs and traces
 
@@ -73,12 +69,14 @@ Attributes follow the same rule as metric labels: bounded values only, no tenant
 This repository does not hold the platform's Prometheus or Grafana configuration. Whoever owns the frontend dashboards can start from these. Series arrive with OTLP delta temporality and are stored as Prometheus counters.
 
 ```promql
-# Recording rules
+# API calls: the SDK's HTTP client records these for every call (Tier 1, ratified in gincommon v2.12.0, SDK alpha.12).
+# `route` is the call template, `mfe` the remote (billing or billing-operator).
 billing:api_errors:ratio5m =
-  sum by (environment, service, source) (rate(billing_billing_api_requests_total{outcome="error"}[5m]))
-  / sum by (environment, service, source) (rate(billing_billing_api_requests_total[5m]))
+  sum by (environment, mfe, route) (rate(platform_web_http_client_duration_seconds_count{mfe=~"billing|billing-operator", status_class="5xx"}[5m]))
+  / sum by (environment, mfe, route) (rate(platform_web_http_client_duration_seconds_count{mfe=~"billing|billing-operator"}[5m]))
 billing:api_duration:p95_5m =
-  histogram_quantile(0.95, sum by (environment, source, le) (rate(billing_billing_api_request_duration_seconds_bucket{outcome="success"}[5m])))
+  histogram_quantile(0.95, sum by (environment, mfe, le) (rate(platform_web_http_client_duration_seconds_bucket{mfe=~"billing|billing-operator", status_class="2xx"}[5m])))
+# Billing's own metrics
 billing:purchases_not_in_force:ratio1h =
   sum by (environment) (increase(billing_billing_purchases_total{outcome="error"}[1h]))
   / sum by (environment) (increase(billing_billing_purchases_total[1h]))
@@ -89,7 +87,6 @@ billing:operator_write_errors:ratio1h =
   / sum by (environment, action) (increase(billing_operator_writes_total[1h]))
 ```
 
-The operator remote's API series are `billing_operator_api_requests_total` and `billing_operator_api_request_duration_seconds_bucket`; use the same expressions with that prefix (or match both with `{__name__=~"billing_(billing|operator)_api_requests_total"}`).
 
 | Proposal | Expression | Threshold |
 |---|---|---|
@@ -97,7 +94,7 @@ The operator remote's API series are `billing_operator_api_requests_total` and `
 | Alert: billing API slow | `billing:api_duration:p95_5m` | > 3 s for 15 min |
 | Alert: paid but not in force | `billing:purchases_not_in_force:ratio1h` | > 0 with at least 3 purchases in the hour (a paid purchase the UI could not confirm; see the runbook) |
 | SLO: activation within 60 s | share of `billing_billing_purchase_activation_duration_seconds` in `le="60"` | 95% over 28 days (the spec's target; the tracker waits 2 minutes before it gives up) |
-| SLO: API availability | non-`error` / all `billing_billing_api_requests_total` | 99.5% over 28 days |
+| SLO: API availability | non-`5xx` / all `platform_web_http_client_duration_seconds_count{mfe=~"billing|billing-operator"}` | 99.5% over 28 days |
 
 Thresholds are starting points. Browser metrics depend on consent, so absolute counts undercount traffic: alert on ratios, not on volume.
 
@@ -109,7 +106,7 @@ Thresholds are starting points. Browser metrics depend on consent, so absolute c
 |---|---|
 | No `billing_*` series at all | Is each remote in the environment's `/remotes/manifest.json` with `ownerDomain: "billing"`? Without it the SDK cannot scope the metrics and the console shows `billing metrics unavailable` once. Standalone pages export nothing by design |
 | Series under another `domain` or `service` | The manifest key or `ownerDomain` changed. The prefix check in the SDK then drops the points. Fix the manifest; renaming the metrics is a contract change (see below) |
-| API error ratio up | `source` says which service: `billing`, `entitlements`, `usage`, `gateway` or `iam`. Compare with that service's `platform_http_request_duration_seconds` and `platform_http_requests_total` for the same window |
+| API error ratio up | `route` says which call (the path starts with the service: billing, entitlements, usage). Compare with that service's `platform_http_request_duration_seconds` and `platform_http_requests_total` for the same window, and look for `billing api call failed` logs (`source`, `status`, `code`) |
 | `purchases_total{outcome="error"}` rising | A purchase was paid (or still pending) and the page could not confirm it in force within the wait. Check Entitlements and Usage (activation) and the IAM seat count; the tracker already tells the user it is being applied. See `docs/runbooks` |
 | `purchases_total{outcome="failure"}` up | Declines, expiries and cancellations; not a platform fault. A jump after a release may be the provider's hosted page |
 | Activation p95 above 60 s | The delay is between the provider confirming and the entitlement or seat count changing: look at Entitlements and Usage ingestion lag |

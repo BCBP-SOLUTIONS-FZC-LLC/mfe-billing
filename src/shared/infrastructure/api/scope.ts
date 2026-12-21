@@ -20,18 +20,11 @@ export interface Http {
  */
 export function makeHttp(client: ApiClient, source: ErrorSource): Http {
   const run = async <T>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', f: () => Promise<ApiResponse<T>>): Promise<ApiResponse<T>> => {
-    const started = performance.now()
-    const finish = (outcome: 'success' | 'failure' | 'error') => {
-      telemetry().apiCallFinished({ source, method, outcome, seconds: (performance.now() - started) / 1000 })
-    }
     try {
-      const r = await f()
-      finish('success')
-      return r
+      return await f()
     } catch (e) {
       const app = toAppError(e, source)
       const outcome = failureOutcome(app.status)
-      finish(outcome)
       // Bounded facts only: the service, the verb, the status and the canonical code. No route, id or body.
       telemetry().log(outcome === 'error' ? 'warn' : 'debug', 'billing api call failed', { source, method, status: app.status, code: app.code, ...(app.traceId ? { trace_id: app.traceId } : {}) })
       throw new ApiFailure(app)

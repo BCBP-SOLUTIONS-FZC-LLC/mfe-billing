@@ -1,13 +1,12 @@
-// The tenant remote's metrics (`billing_billing_*`): the shared API-call metrics and its purchases. Tier 3; see
+// The tenant remote's metrics (`billing_billing_*`): its purchases. Tier 3; see
 // src/shared/infrastructure/telemetry/metrics.ts for the tiering and the rules, docs/observability/metrics.md for
 // the inventory.
-import { API_METRICS, OUTCOME, createRecorder, sharedTelemetry, type Definition } from '../../../shared/infrastructure/telemetry/metrics'
+import { OUTCOME, createRecorder, sharedTelemetry, type Definition } from '../../../shared/infrastructure/telemetry/metrics'
 import type { TenantTelemetry } from '../../application/telemetry'
 
 export const TENANT_MFE = 'billing'
 
 export const TENANT_METRICS = {
-  ...API_METRICS,
   purchases: {
     suffix: 'purchases_total',
     type: 'counter',
@@ -27,7 +26,7 @@ export const tenantRecorder = () => createRecorder(TENANT_MFE, TENANT_METRICS)
 /** The TenantTelemetry port over the SDK's metrics. Each call of the App's wiring makes its own recorder. */
 export function metricsTelemetry(): TenantTelemetry {
   const record = tenantRecorder()
-  const shared = sharedTelemetry(record, TENANT_MFE)
+  const shared = sharedTelemetry(TENANT_MFE)
   return {
     ...shared,
     purchaseSettled: ({ kind, outcome, state }) => {
