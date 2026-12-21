@@ -4,6 +4,11 @@ All notable changes are documented here. Format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added - 2026-12-21 - Logs and traces through the platform SDK
+
+- Structured logs (API faults, purchase outcome, operator writes, a rejected provider URL) and two spans (`billing.purchase.activation`, `billing.operator.write`) go out through `frontend-sdk/logging` and `/tracing`, behind the same telemetry ports as the metrics. Attributes are bounded; no ids, routes or URLs. Listed in `docs/observability/metrics.md`.
+- The architecture test fails on `console.*`, the OpenTelemetry API, beacons and global error hooks, and on reaching the SDK's telemetry subpaths from anywhere but `shared/infrastructure/telemetry`.
+
 ### Changed - 2026-12-21 - Use the platform SDK's formatters
 
 - Dates, numbers and amounts are formatted with the SDK's `formatDate`, `formatNumber` and `formatMoney` (through `useFormat` in `shared/presentation/format.ts`), not `Intl` or `toLocale*String`; the domain's own currency formatter is gone. Output is the same in English; a locale change now reaches every figure the way the shell's does.

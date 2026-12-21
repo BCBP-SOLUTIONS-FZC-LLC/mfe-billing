@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useMsg } from '../../../shared/lib/i18n'
 import { tenantTelemetry } from '../../application/telemetry'
+import type { SpanHandle } from '../../../shared/application/telemetry'
 import { POLL_PLANS } from '../../../shared/domain/pollPlans'
 import { startPolling } from '../../../shared/lib/polling'
 import { newIdempotencyKey } from '../../../shared/domain/idempotency'
@@ -96,13 +97,21 @@ export function PurchaseTracker({ kind, purchaseId, initial, seatsAfter, limitBe
   // One purchase is counted once, when its tracker settles; the activation time from the moment it was confirmed.
   const confirmedAt = useRef<number | undefined>(undefined)
   const counted = useRef(false)
+  const activation = useRef<SpanHandle | undefined>(undefined)
+  useEffect(() => () => { activation.current?.end() }, [])
   useEffect(() => {
-    if (state === 'paid_activating' && confirmedAt.current === undefined) confirmedAt.current = performance.now()
+    if (state === 'paid_activating' && confirmedAt.current === undefined) {
+      confirmedAt.current = performance.now()
+      activation.current = tenantTelemetry().startSpan('billing.purchase.activation', { kind })
+    }
     if (counted.current) return
     const outcome = state === 'done' ? 'success' : state === 'failed' || state === 'not_completed' || state === 'unsupported_3ds' ? 'failure' : state === 'paid_slow' || state === 'still_processing' ? 'error' : undefined
     if (!outcome) return
     counted.current = true
-    tenantTelemetry().purchaseSettled({ kind, outcome })
+    activation.current?.setAttribute('outcome', outcome)
+    activation.current?.end()
+    activation.current = undefined
+    tenantTelemetry().purchaseSettled({ kind, outcome, state })
     if (state === 'done' && confirmedAt.current !== undefined) tenantTelemetry().purchaseActivated({ kind, seconds: (performance.now() - confirmedAt.current) / 1000 })
   }, [state, kind])
 

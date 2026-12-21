@@ -30,7 +30,10 @@ export function makeHttp(client: ApiClient, source: ErrorSource): Http {
       return r
     } catch (e) {
       const app = toAppError(e, source)
-      finish(failureOutcome(app.status))
+      const outcome = failureOutcome(app.status)
+      finish(outcome)
+      // Bounded facts only: the service, the verb, the status and the canonical code. No route, id or body.
+      telemetry().log(outcome === 'error' ? 'warn' : 'debug', 'billing api call failed', { source, method, status: app.status, code: app.code, ...(app.traceId ? { trace_id: app.traceId } : {}) })
       throw new ApiFailure(app)
     }
   }

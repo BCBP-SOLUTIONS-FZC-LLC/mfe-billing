@@ -10,12 +10,37 @@
 export type Outcome = 'success' | 'failure' | 'error'
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
+export type Attrs = Readonly<Record<string, string | number | boolean>>
+export type LogLevel = 'debug' | 'info' | 'warn' | 'error'
+
+/** A span the caller ends itself (one that outlives a function call, such as a purchase being tracked). */
+export interface SpanHandle {
+  setAttribute(key: string, value: string | number | boolean): void
+  recordError(e: unknown): void
+  end(): void
+}
+
 export interface SharedTelemetry {
   /** An API call finished (retries included). `source` is the service that answered. */
   apiCallFinished(e: { source: string; method: HttpMethod; outcome: Outcome; seconds: number }): void
+  /**
+   * A structured log record. `attrs` carries bounded facts only (a kind, an action, a status, an error code): never a
+   * tenant, user, purchase or invoice id, a URL or a typed value. The SDK redacts what is sensitive and decides whether it is sent.
+   */
+  log(level: LogLevel, message: string, attrs?: Attrs & { error?: unknown }): void
+  /** Runs `fn` in a span that ends when it settles; a thrown error is recorded on the span and rethrown. */
+  span<T>(name: string, fn: () => T | Promise<T>, attrs?: Attrs): Promise<T>
+  /** Starts a span the caller must end. */
+  startSpan(name: string, attrs?: Attrs): SpanHandle
 }
 
-export const noTelemetry: SharedTelemetry = { apiCallFinished: () => undefined }
+const noSpan: SpanHandle = { setAttribute: () => undefined, recordError: () => undefined, end: () => undefined }
+export const noTelemetry: SharedTelemetry = {
+  apiCallFinished: () => undefined,
+  log: () => undefined,
+  span: async (_name, fn) => fn(),
+  startSpan: () => noSpan,
+}
 
 let current: SharedTelemetry = noTelemetry
 /** The composition root (each remote's App) calls this once with its remote's implementation. */

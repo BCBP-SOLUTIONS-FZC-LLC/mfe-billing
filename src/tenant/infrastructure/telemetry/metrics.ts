@@ -27,9 +27,13 @@ export const tenantRecorder = () => createRecorder(TENANT_MFE, TENANT_METRICS)
 /** The TenantTelemetry port over the SDK's metrics. Each call of the App's wiring makes its own recorder. */
 export function metricsTelemetry(): TenantTelemetry {
   const record = tenantRecorder()
+  const shared = sharedTelemetry(record, TENANT_MFE)
   return {
-    ...sharedTelemetry(record),
-    purchaseSettled: ({ kind, outcome }) => record('purchases', 1, { kind, outcome }),
+    ...shared,
+    purchaseSettled: ({ kind, outcome, state }) => {
+      record('purchases', 1, { kind, outcome })
+      shared.log(outcome === 'success' ? 'info' : outcome === 'error' ? 'error' : 'warn', 'billing purchase settled', { kind, outcome, state })
+    },
     purchaseActivated: ({ kind, seconds }) => record('purchaseActivationDuration', seconds, { kind }),
   }
 }

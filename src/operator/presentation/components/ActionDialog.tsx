@@ -89,13 +89,13 @@ export function ActionDialog<R>(p: ActionDialogProps<R>) {
     try {
       // Same input => same key, so an explicit "Try again" replays instead of acting twice.
       const key = keys.current.for(JSON.stringify([values, reason.trim()]))
-      const r = await p.run(values, reason.trim(), key)
+      const r = await operatorTelemetry().span('billing.operator.write', () => p.run(values, reason.trim(), key), { action: p.action })
       operatorTelemetry().operatorWriteFinished({ action: p.action, outcome: 'success' })
       setDone(true)
       p.onDone?.(r)
     } catch (e) {
       const app = isApiFailure(e) ? e.app : UNKNOWN
-      operatorTelemetry().operatorWriteFinished({ action: p.action, outcome: isUnknownOutcome(app) ? 'error' : failureOutcome(app.status) })
+      operatorTelemetry().operatorWriteFinished({ action: p.action, outcome: isUnknownOutcome(app) ? 'error' : failureOutcome(app.status), code: app.code })
       setError(app)
     } finally {
       setBusy(false)

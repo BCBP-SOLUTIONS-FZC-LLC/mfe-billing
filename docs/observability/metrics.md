@@ -52,6 +52,22 @@ None. LLD §18 listed planned names (`billing_purchase_total`, `billing_activati
 | Inventory | The table above matches the three metrics files row for row, and every operator action is listed |
 | Behaviour | API calls, operator writes (success, 4xx, 5xx) and the standalone no-op are recorded as documented |
 
+## Logs and traces
+
+Logs, metrics and traces all leave through the platform SDK (`frontend-sdk/logging`, `/metrics`, `/tracing`) and only from `shared/infrastructure/telemetry`, behind the telemetry ports (`log`, `span`, `startSpan` next to the metric calls). The SDK owns the transport, consent, redaction and the trace context; a test fails on `console.*`, the OpenTelemetry API, beacons and home-made error hooks. The shell starts logging and tracing; the SDK's HTTP client already makes one span per API call and sends `traceparent`.
+
+| Signal | Name | Level / attributes |
+|---|---|---|
+| Log | `billing api call failed` | `warn` on a fault (5xx, no response), `debug` on a refusal (4xx); `source`, `method`, `status`, `code`, `trace_id` when the problem carries one. Never a route, id or body |
+| Log | `billing purchase settled` | `info` success, `warn` failure, `error` unknown end; `kind`, `outcome`, `state` |
+| Log | `billing operator write finished` | `info` success, `warn` refusal, `error` fault; `action`, `outcome`, `code` |
+| Log | `billing provider url rejected` | `warn`; `reason` (`not_allow_listed` or `missing`). Never the URL |
+| Log | `billing metrics unavailable` | `warn`, once, when the page has no manifest entry (standalone) |
+| Span | `billing.purchase.activation` | confirmed to in force; `kind`, `outcome` |
+| Span | `billing.operator.write` | one operator write; `action`; a failed write marks the span as an error |
+
+Attributes follow the same rule as metric labels: bounded values only, no tenant, user, purchase or invoice id.
+
 ## Dashboards, alerts, recording rules and SLOs (proposals)
 
 This repository does not hold the platform's Prometheus or Grafana configuration. Whoever owns the frontend dashboards can start from these. Series arrive with OTLP delta temporality and are stored as Prometheus counters.

@@ -18,6 +18,7 @@
 // the code. No tenant, user, purchase or request id is ever a label.
 import { getServiceMeter, type Counter, type Histogram } from '@bcbp-solutions-fzc-llc/frontend-sdk/metrics'
 import { getLogger } from '@bcbp-solutions-fzc-llc/frontend-sdk/logging'
+import { getTracer, withSpan } from '@bcbp-solutions-fzc-llc/frontend-sdk/tracing'
 import type { ErrorSource } from '../../domain/errors'
 import type { SharedTelemetry } from '../../application/telemetry'
 
@@ -98,12 +99,21 @@ export function createRecorder<M extends Record<string, Definition>>(mfe: Mfe, m
   }
 }
 
-/** The shared port's implementation: the API-call metrics, recorded with `record`. */
-export function sharedTelemetry(record: ReturnType<typeof createRecorder<typeof API_METRICS>>): SharedTelemetry {
+/**
+ * The shared port's implementation. Metrics, logs and traces all leave through the platform SDK (`/metrics`,
+ * `/logging`, `/tracing`): nothing here writes to the console or talks to OpenTelemetry directly. The SDK owns the
+ * transport, the consent check, the redaction and the trace context; `mfe` only scopes the records.
+ */
+export function sharedTelemetry(record: ReturnType<typeof createRecorder<typeof API_METRICS>>, mfe: Mfe): SharedTelemetry {
   return {
     apiCallFinished({ source, method, outcome, seconds }) {
       record('apiRequests', 1, { source: source as ErrorSource, method, outcome })
       record('apiRequestDuration', seconds, { source: source as ErrorSource, outcome })
     },
+    log(level, message, attrs) {
+      getLogger({ mfe })[level](message, attrs)
+    },
+    span: (name, fn, attrs) => withSpan(name, async () => fn(), attrs ? { ...attrs } : undefined),
+    startSpan: (name, attrs) => getTracer(mfe).startSpan(name, attrs ? { ...attrs } : undefined),
   }
 }

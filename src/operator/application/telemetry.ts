@@ -12,7 +12,7 @@ export type OperatorAction = (typeof OPERATOR_ACTIONS)[number]
 
 export interface OperatorTelemetry extends SharedTelemetry {
   /** An operator write finished in the action dialog (an abandoned one is not reported). */
-  operatorWriteFinished(e: { action: OperatorAction; outcome: Outcome }): void
+  operatorWriteFinished(e: { action: OperatorAction; outcome: Outcome; code?: string }): void
 }
 
 export const noOperatorTelemetry: OperatorTelemetry = { ...noTelemetry, operatorWriteFinished: () => undefined }

@@ -5,7 +5,7 @@ export type PurchaseKind = 'seats' | 'addon'
 
 export interface TenantTelemetry extends SharedTelemetry {
   /** A purchase's tracker settled: counted once per purchase. */
-  purchaseSettled(e: { kind: PurchaseKind; outcome: Outcome }): void
+  purchaseSettled(e: { kind: PurchaseKind; outcome: Outcome; state: string }): void
   /** A purchase went from confirmed to in force, after `seconds`. */
   purchaseActivated(e: { kind: PurchaseKind; seconds: number }): void
 }

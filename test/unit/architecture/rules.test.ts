@@ -116,6 +116,12 @@ describe('the platform SDK is used, not reimplemented (platform-reactcommon)', (
   it('reads the permission, read-only state, session and sign-out from the SDK, not from a role table of its own', () => {
     expect(offenders(/\b(tenant_owner|tenant_admin|tender_admin)\b/)).toEqual([])
   })
+  it('sends logs, metrics and traces through the SDK only: no console, no OpenTelemetry API, no beacons, no home-made error hooks', () => {
+    expect(offenders(/\bconsole\.(log|info|warn|error|debug|trace)\b|from ['"]@opentelemetry\/|sendBeacon|window\.onerror|addEventListener\(['"](error|unhandledrejection)['"]|PerformanceObserver/)).toEqual([])
+  })
+  it('reaches the SDK logging, tracing and metrics subpaths only from shared/infrastructure/telemetry', () => {
+    expect(offenders(/frontend-sdk\/(logging|tracing|metrics)/, ['shared/infrastructure/telemetry/metrics.ts'])).toEqual([])
+  })
   it('does not rebuild what the SDK owns: online state, redirect safety for in-app paths, trusted types, HTML sanitising', () => {
     expect(offenders(/navigator\.onLine|addEventListener\(['"](online|offline)['"]|sanitizeHtml|trustedTypes|DOMPurify/)).toEqual([])
   })

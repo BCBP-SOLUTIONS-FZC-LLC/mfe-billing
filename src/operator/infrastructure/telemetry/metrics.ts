@@ -21,8 +21,12 @@ export const operatorRecorder = () => createRecorder(OPERATOR_MFE, OPERATOR_METR
 /** The OperatorTelemetry port over the SDK's metrics. */
 export function metricsTelemetry(): OperatorTelemetry {
   const record = operatorRecorder()
+  const shared = sharedTelemetry(record, OPERATOR_MFE)
   return {
-    ...sharedTelemetry(record),
-    operatorWriteFinished: ({ action, outcome }) => record('operatorWrites', 1, { action, outcome }),
+    ...shared,
+    operatorWriteFinished: ({ action, outcome, code }) => {
+      record('operatorWrites', 1, { action, outcome })
+      shared.log(outcome === 'success' ? 'info' : outcome === 'error' ? 'error' : 'warn', 'billing operator write finished', { action, outcome, ...(code ? { code } : {}) })
+    },
   }
 }
