@@ -6,12 +6,13 @@ import { ActionDialog } from '../../src/operator/presentation/components/ActionD
 import { NsProvider } from '../../src/shared/lib/i18n'
 import { ApiFailure, type AppError } from '../../src/shared/domain/errors'
 import type { IdempotencyKey } from '../../src/shared/domain/idempotency'
+import type { OperatorAction } from '../../src/operator/application/telemetry'
 import { platformNow } from '../fixtures/platform'
 
 const REASON = 'Customer asked by ticket 4411'
 const fail = (o: Partial<AppError>) => new ApiFailure({ code: 'X', status: 500, fields: [], ext: {}, source: 'billing', ...o })
 
-function open(run: (v: Record<string, string>, reason: string, key: IdempotencyKey) => Promise<unknown>, extra: { typedConfirm?: string; action?: string } = {}) {
+function open(run: (v: Record<string, string>, reason: string, key: IdempotencyKey) => Promise<unknown>, extra: { typedConfirm?: string; action?: OperatorAction } = {}) {
   const { Wrapper } = platformNow()
   return render(
     <MemoryRouter>

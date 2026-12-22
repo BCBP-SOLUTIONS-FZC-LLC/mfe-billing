@@ -1,6 +1,5 @@
 import { useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { useLocale } from '@bcbp-solutions-fzc-llc/frontend-sdk/react'
 import { useMsg } from '../../../shared/lib/i18n'
 import { Money } from '../../../shared/presentation/components/Money'
 import { ProblemPanel } from '../../../shared/presentation/components/ProblemPanel'
@@ -14,10 +13,11 @@ import { Section } from '../../../shared/presentation/components/Section'
 import { useServices } from '../features/services'
 import { useContact, useInvoices, usePaymentMethods, useQueryClient, useReadOnly, useSubscription, useTenantId } from '../features/queries'
 import { useCommand } from '../features/useCommand'
+import { useFormat } from '../../../shared/presentation/format'
 
 export function InvoicesPage({ hostedAllowList }: { hostedAllowList?: readonly string[] }) {
   const t = useMsg()
-  const { locale } = useLocale()
+  const f = useFormat()
   const readOnly = useReadOnly()
   const sub = useSubscription()
   const pm = usePaymentMethods()
@@ -53,7 +53,7 @@ export function InvoicesPage({ hostedAllowList }: { hostedAllowList?: readonly s
       {s && (s.status === 'past_due' || s.status === 'cancelled') && (
         <section id="reactivate" className="rounded-[18px] border border-white/70 bg-aura-surface shadow-dash p-5 space-y-2" aria-labelledby="rea-h">
           <h2 id="rea-h" className="text-base font-semibold text-aura-text">{s.status === 'past_due' ? t('invoices.pastDue') : t('invoices.cancelled')}</h2>
-          {s.status === 'past_due' && s.pastDueSince && <p>{t('invoices.lastFailed', { date: new Date(s.pastDueSince).toLocaleDateString(locale) })}</p>}
+          {s.status === 'past_due' && s.pastDueSince && <p>{t('invoices.lastFailed', { date: f.date(s.pastDueSince) })}</p>}
           <ActionGate sub={s} action="reactivate">{(p) => <button type="button" className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-aura-secondary px-4 py-2 text-sm font-semibold text-white shadow-sm transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none" {...p} disabled={p.disabled || react.busy} onClick={() => void reactivate()}>{s.status === 'past_due' ? t('invoices.payNow') : t('invoices.reactivate')}</button>}</ActionGate>
           {react.error && <ProblemPanel error={react.error} context="reactivate" />}
         </section>
@@ -110,7 +110,7 @@ export function InvoicesPage({ hostedAllowList }: { hostedAllowList?: readonly s
                     <td>{i.number ?? i.id}</td>
                     <td>{t(`invoiceStatus.${i.status}`) === `invoiceStatus.${i.status}` ? i.status : t(`invoiceStatus.${i.status}`)}</td>
                     <td><Money value={i.amountDue} /></td><td><Money value={i.amountPaid} /></td>
-                    <td>{i.issuedAt ? new Date(i.issuedAt).toLocaleDateString(locale) : '—'}</td>
+                    <td>{i.issuedAt ? f.date(i.issuedAt) : '—'}</td>
                     <td>{i.hostedInvoiceUrl && isHostedUrl(i.hostedInvoiceUrl, hostedAllowList) && <a className="link" target="_blank" rel="noopener noreferrer" href={i.hostedInvoiceUrl}>{t('invoices.view')}</a>}</td>
                   </tr>
                 ))}</tbody>

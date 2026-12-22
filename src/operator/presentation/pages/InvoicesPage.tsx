@@ -1,17 +1,17 @@
-import { useLocale } from '@bcbp-solutions-fzc-llc/frontend-sdk/react'
 import { useMsg } from '../../../shared/lib/i18n'
 import { Section } from '../../../shared/presentation/components/Section'
 import { Money } from '../../../shared/presentation/components/Money'
-import { formatMoney, money, parseMajor } from '../../../shared/domain/money'
+import { money, parseMajor } from '../../../shared/domain/money'
 import { fromWire as mMoney } from '../../../shared/domain/money'
 import { refundCategories } from '../../domain/rules'
 import { ActionButton } from '../components/ActionButton'
 import { asEnum } from '../components/ActionDialog'
 import { useOps, useOpsQuery, useRefresh, useTenant } from '../features/queries'
+import { useFormat } from '../../../shared/presentation/format'
 
 export function InvoicesPage() {
   const t = useMsg()
-  const { locale } = useLocale()
+  const f = useFormat()
   const ops = useOps()
   const { tenantId } = useTenant()
   const refresh = useRefresh('invoices', tenantId)
@@ -26,7 +26,7 @@ export function InvoicesPage() {
           summary={<p>{t('op.inv.adjustNote')}</p>}
           fields={[{ name: 'kind', label: t('op.inv.kind'), type: 'select', required: true, options: [{ value: 'credit', label: t('op.inv.credit') }, { value: 'debit', label: t('op.inv.debit') }] }, amountField, { name: 'description', label: t('op.inv.description'), required: true }]}
           validate={amountOk}
-          confirmLabel={(v) => { const m = parseMajor(v.amount ?? '', cur); return t('op.inv.adjustConfirm', { kind: v.kind ?? '', amount: m ? formatMoney(money(m, cur), locale) : '' }) }}
+          confirmLabel={(v) => { const m = parseMajor(v.amount ?? '', cur); return t('op.inv.adjustConfirm', { kind: v.kind ?? '', amount: m ? f.money(money(m, cur)) : '' }) }}
           run={(v, reason, key) => ops.billing.adjustment(tenantId, { kind: asEnum(v.kind), amount: { amount_minor: parseMajor(v.amount ?? '', cur) ?? 0, currency: cur }, description: v.description, reason }, key)} onDone={() => void refresh()} />
       </div>
       <Section q={q}>
@@ -42,7 +42,7 @@ export function InvoicesPage() {
                     <ActionButton label={t('op.inv.refund')} variant="error" action="invoice.refund" title={t('op.inv.refund')}
                       fields={[{ name: 'category', label: t('op.inv.category'), type: 'select', required: true, options: refundCategories(i.kind).map((c) => ({ value: c, label: c })) }, amountField]}
                       validate={amountOk}
-                      confirmLabel={(v) => { const m = parseMajor(v.amount ?? '', cur); return t('op.inv.refundConfirm', { amount: m ? formatMoney(money(m, cur), locale) : '' }) }}
+                      confirmLabel={(v) => { const m = parseMajor(v.amount ?? '', cur); return t('op.inv.refundConfirm', { amount: m ? f.money(money(m, cur)) : '' }) }}
                       run={(v, reason, key) => ops.billing.refund(tenantId, { invoice_id: i.invoice_id ?? '', amount: { amount_minor: parseMajor(v.amount ?? '', cur) ?? 0, currency: cur }, category: asEnum(v.category), reason }, key)} onDone={() => void refresh()} />
                   )}
                   {i.status === 'draft' && (

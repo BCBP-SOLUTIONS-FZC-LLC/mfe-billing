@@ -68,6 +68,65 @@ describe('the two remotes stay apart (LLD §4.3)', () => {
   })
 })
 
+describe('Frontend Architecture Constitution: what each layer may touch', () => {
+  const layer = (name: string) => all.filter((f) => new RegExp(`^(tenant|operator|shared)/${name}/`).test(f.file))
+  const importsOf = (text: string) => [...code(text).matchAll(/(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/g)].map((m) => m[1]!)
+  const SDK_INFRA = /frontend-sdk\/(storage|metrics|tracing|logging|http|auth|config)$/
+
+  it('presentation uses no browser storage, metrics, tracing, logging, http, auth or config SDK module (it asks a port)', () => {
+    const hits = layer('presentation').flatMap((f) => importsOf(f.text).filter((i) => SDK_INFRA.test(i)).map((i) => `${f.file} -> ${i}`))
+    expect(hits).toEqual([])
+  })
+  it('presentation reads no window location or history (the router gives the path and the query)', () => {
+    const hits = layer('presentation').filter((f) => /\bwindow\.(location|history)\b/.test(code(f.text))).map((f) => f.file)
+    expect(hits).toEqual([])
+  })
+  it('application and domain import neither React nor the platform SDK nor the router', () => {
+    const hits = [...layer('application'), ...layer('domain')].flatMap((f) =>
+      importsOf(f.text).filter((i) => /^(react|react-dom|react-router-dom|@tanstack\/|@bcbp-solutions-fzc-llc\/)/.test(i)).map((i) => `${f.file} -> ${i}`))
+    expect(hits).toEqual([])
+  })
+  it('application and domain touch no browser API', () => {
+    const hits = [...layer('application'), ...layer('domain')].filter((f) => /\b(window|document|navigator|localStorage|sessionStorage|performance)\./.test(code(f.text))).map((f) => f.file)
+    expect(hits).toEqual([])
+  })
+  it('only the composition roots (each remote\'s App) wire the metrics and storage implementations', () => {
+    const wires = all.filter((f) => !f.file.includes('/infrastructure/')).filter((f) => /infrastructure\/(telemetry|storage)\//.test(code(f.text).match(/from\s+['"][^'"]*infrastructure\/(?:telemetry|storage)\/[^'"]*['"]/)?.[0] ?? '')).map((f) => f.file)
+    expect(wires.sort()).toEqual(['operator/App.tsx', 'tenant/App.tsx'])
+  })
+})
+
+describe('the platform SDK is used, not reimplemented (platform-reactcommon)', () => {
+  const offenders = (pattern: RegExp, allowed: string[] = []) => all.filter((f) => pattern.test(code(f.text)) && !allowed.includes(f.file)).map((f) => f.file)
+
+  it('formats dates, numbers and money with frontend-sdk/i18n (formatDate, formatNumber, formatMoney), not Intl or toLocale*String', () => {
+    // The one exception: the currency's minor-unit digits (a domain rule the SDK does not expose) ask Intl for a currency it does not list.
+    expect(offenders(/new Intl\.|\.toLocale(Date|Time)?String\(|\.toLocaleUpperCase\(|\.toLocaleLowerCase\(/, ['shared/domain/money.ts'])).toEqual([])
+  })
+  it('uses the SDK formatters only through shared/presentation/format (one place for the minor-unit division)', () => {
+    expect(offenders(/\b(formatDate|formatNumber|formatMoney)\b[^\n]*frontend-sdk\/i18n|frontend-sdk\/i18n[^\n]*\b(formatDate|formatNumber|formatMoney)\b/, ['shared/presentation/format.ts'])).toEqual([])
+  })
+  it('takes UI text from the SDK catalogue (useT), not a second i18n library or the browser language', () => {
+    expect(offenders(/from ['"](i18next|react-i18next|react-intl|@formatjs\/[^'"]+)['"]/)).toEqual([])
+    expect(offenders(/navigator\.languages?\b|document\.documentElement\.lang\b/)).toEqual([])
+  })
+  it('calls APIs through the SDK ApiClient, not fetch, XHR or another HTTP library', () => {
+    expect(offenders(/\bfetch\(|XMLHttpRequest|from ['"](axios|ky|swr)['"]/)).toEqual([])
+  })
+  it('reads the permission, read-only state, session and sign-out from the SDK, not from a role table of its own', () => {
+    expect(offenders(/\b(tenant_owner|tenant_admin|tender_admin)\b/)).toEqual([])
+  })
+  it('sends logs, metrics and traces through the SDK only: no console, no OpenTelemetry API, no beacons, no home-made error hooks', () => {
+    expect(offenders(/\bconsole\.(log|info|warn|error|debug|trace)\b|from ['"]@opentelemetry\/|sendBeacon|window\.onerror|addEventListener\(['"](error|unhandledrejection)['"]|PerformanceObserver/)).toEqual([])
+  })
+  it('reaches the SDK logging, tracing and metrics subpaths only from shared/infrastructure/telemetry', () => {
+    expect(offenders(/frontend-sdk\/(logging|tracing|metrics)/, ['shared/infrastructure/telemetry/metrics.ts'])).toEqual([])
+  })
+  it('does not rebuild what the SDK owns: online state, redirect safety for in-app paths, trusted types, HTML sanitising', () => {
+    expect(offenders(/navigator\.onLine|addEventListener\(['"](online|offline)['"]|sanitizeHtml|trustedTypes|DOMPurify/)).toEqual([])
+  })
+})
+
 describe('API templates', () => {
   const calls = (prefix: string) =>
     area(prefix)

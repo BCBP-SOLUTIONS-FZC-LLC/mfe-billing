@@ -6,14 +6,16 @@ import { expect, type Page } from '@playwright/test'
 import { wcagViolations } from './axe'
 import { HARNESS_BAR, quiesce, TENANT, test, useTheme, watch } from './helpers'
 
-const PAGES = [
+const PAGES: readonly { path: string; heading: string; label?: string }[] = [
   { path: '', heading: 'Plan and billing' },
   { path: '/usage', heading: 'Usage' },
   { path: '/seats', heading: 'Seats' },
   { path: '/add-ons', heading: 'Token add-ons' },
   { path: '/invoices', heading: 'Invoices and payment' },
   { path: '/history', heading: 'Subscription history' },
-] as const
+  // The AI screens' deep link (LLM spec §5.6): the context banner, in both themes and at 360px.
+  { path: '/usage?from=ai-quota', heading: 'Usage', label: 'Usage with the AI-quota banner' },
+]
 
 const h1 = (page: Page, name: string) => page.getByRole('heading', { level: 1, name, exact: true })
 
@@ -23,7 +25,7 @@ async function settled(page: Page) {
 }
 
 for (const p of PAGES) {
-  test(`${p.heading}: loads clean and shows its heading`, async ({ page }) => {
+  test(`${p.label ?? p.heading}: loads clean and shows its heading`, async ({ page }) => {
     const w = watch(page)
     await page.goto(`${TENANT}${p.path}`)
     await expect(h1(page, p.heading)).toBeVisible()
@@ -35,7 +37,7 @@ for (const p of PAGES) {
   })
 
   for (const scheme of ['light', 'dark'] as const) {
-    test(`${p.heading}: no WCAG 2.1 A/AA violations (${scheme})`, async ({ page }) => {
+    test(`${p.label ?? p.heading}: no WCAG 2.1 A/AA violations (${scheme})`, async ({ page }) => {
       await page.goto(`${TENANT}${p.path}`)
       await useTheme(page, scheme)
       await expect(h1(page, p.heading)).toBeVisible()
@@ -45,7 +47,7 @@ for (const p of PAGES) {
     })
   }
 
-  test(`${p.heading}: no horizontal scroll at 360px`, async ({ page }) => {
+  test(`${p.label ?? p.heading}: no horizontal scroll at 360px`, async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 740 })
     await page.goto(`${TENANT}${p.path}`)
     await expect(h1(page, p.heading)).toBeVisible()

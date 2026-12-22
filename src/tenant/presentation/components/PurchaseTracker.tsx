@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useMsg } from '../../../shared/lib/i18n'
+import { tenantTelemetry } from '../../application/telemetry'
+import type { SpanHandle } from '../../../shared/application/telemetry'
 import { POLL_PLANS } from '../../../shared/domain/pollPlans'
 import { startPolling } from '../../../shared/lib/polling'
 import { newIdempotencyKey } from '../../../shared/domain/idempotency'
@@ -14,6 +16,7 @@ import { useServices } from '../features/services'
 import { useTenantId, asAppError } from '../features/queries'
 import { ProblemPanel } from '../../../shared/presentation/components/ProblemPanel'
 import type { AppError } from '../../../shared/domain/errors'
+import { useFormat } from '../../../shared/presentation/format'
 
 export interface TrackerProps {
   readonly kind: 'seats' | 'addon'
@@ -28,6 +31,7 @@ export interface TrackerProps {
 
 export function PurchaseTracker({ kind, purchaseId, initial, seatsAfter, limitBefore = null, hostedAllowList, onDone }: TrackerProps) {
   const t = useMsg()
+  const f = useFormat()
   const { billing, iam, usage } = useServices()
   const tid = useTenantId()
   const qc = useQueryClient()
@@ -90,6 +94,27 @@ export function PurchaseTracker({ kind, purchaseId, initial, seatsAfter, limitBe
     hostedPaymentAvailable: kind === 'addon',
   })
 
+  // One purchase is counted once, when its tracker settles; the activation time from the moment it was confirmed.
+  const confirmedAt = useRef<number | undefined>(undefined)
+  const counted = useRef(false)
+  const activation = useRef<SpanHandle | undefined>(undefined)
+  useEffect(() => () => { activation.current?.end() }, [])
+  useEffect(() => {
+    if (state === 'paid_activating' && confirmedAt.current === undefined) {
+      confirmedAt.current = performance.now()
+      activation.current = tenantTelemetry().startSpan('billing.purchase.activation', { kind })
+    }
+    if (counted.current) return
+    const outcome = state === 'done' ? 'success' : state === 'failed' || state === 'not_completed' || state === 'unsupported_3ds' ? 'failure' : state === 'paid_slow' || state === 'still_processing' ? 'error' : undefined
+    if (!outcome) return
+    counted.current = true
+    activation.current?.setAttribute('outcome', outcome)
+    activation.current?.end()
+    activation.current = undefined
+    tenantTelemetry().purchaseSettled({ kind, outcome, state })
+    if (state === 'done' && confirmedAt.current !== undefined) tenantTelemetry().purchaseActivated({ kind, seconds: (performance.now() - confirmedAt.current) / 1000 })
+  }, [state, kind])
+
   useEffect(() => {
     if (TRACKER_TERMINAL.includes(state) || state === 'paid_slow') {
       clearResume()
@@ -116,7 +141,7 @@ export function PurchaseTracker({ kind, purchaseId, initial, seatsAfter, limitBe
       {state === 'still_processing' && <p>{t('tracker.stillProcessing')}</p>}
       {state === 'paid_activating' && <p>{t('tracker.paidActivating')}</p>}
       {state === 'paid_slow' && <p>{t('tracker.paidSlow')}</p>}
-      {state === 'done' && <p className="text-status-success">{kind === 'seats' ? t('tracker.doneSeats', { seats: seatsAfter ?? purchase?.seatsAfter ?? 0 }) : t('tracker.doneAddon', { tokens: new Intl.NumberFormat().format(purchase?.tokensTotal ?? 0) })}</p>}
+      {state === 'done' && <p className="text-status-success">{kind === 'seats' ? t('tracker.doneSeats', { seats: seatsAfter ?? purchase?.seatsAfter ?? 0 }) : t('tracker.doneAddon', { tokens: f.number(purchase?.tokensTotal ?? 0) })}</p>}
       {state === 'failed' && <p className="text-status-error">{t('tracker.failed')}</p>}
       {state === 'not_completed' && <p>{t('tracker.notCompleted')}</p>}
       {state === 'unsupported_3ds' && <p>{t('tracker.unsupported3ds')}</p>}

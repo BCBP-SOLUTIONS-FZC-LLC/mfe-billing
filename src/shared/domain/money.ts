@@ -1,5 +1,5 @@
-// Money is integer minor units plus an ISO 4217 code (spec §2.6). The only arithmetic anywhere is the
-// division for display; amounts shown are Billing's.
+// Money is integer minor units plus an ISO 4217 code (spec §2.6). Display is the SDK's formatMoney, called from
+// shared/presentation/format.ts (the division by 10^minorDigits is the only arithmetic); amounts shown are Billing's.
 export interface Money {
   readonly amountMinor: number
   readonly currency: string
@@ -15,11 +15,6 @@ const MINOR_DIGITS: Readonly<Record<string, number>> = { USD: 2, AED: 2, EUR: 2,
 
 export function minorDigits(currency: string): number {
   return MINOR_DIGITS[currency] ?? new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2
-}
-
-/** Formatting only: dividing by 10^minorDigits is not "maths". */
-export function formatMoney(m: Money, locale = 'en'): string {
-  return new Intl.NumberFormat(locale, { style: 'currency', currency: m.currency }).format(m.amountMinor / 10 ** minorDigits(m.currency))
 }
 
 /**

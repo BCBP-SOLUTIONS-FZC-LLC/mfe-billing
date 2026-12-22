@@ -1,5 +1,7 @@
 {
- "aiQuota.banner": "Your workspace has used its AI tokens for this period.",
+ "aiQuota.banner": "AI generation is paused or refused because this period's AI tokens are used.",
+ "aiQuota.resumes": "It resumes by itself once tokens are added or the period resets.",
+ "aiQuota.askAdmin": "Ask your workspace owner or an admin to buy tokens or upgrade the plan.",
  "plan.title": "Plan and billing",
  "plan.subscription": "Your subscription",
  "plan.limits": "Your limits",

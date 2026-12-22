@@ -682,7 +682,7 @@ Timeout, `NetworkError`, or `5xx` (excluding gateway denies) on a purchase/write
 ## 18. Observability
 
 * Logger per build (`getLogger({mfe})`): events `purchase.started|confirmed|failed|unknown_outcome|slow_activation`, `return.handled`, `operator.write.sent|conflict|failed`, each with ids and codes only.
-* Metrics (`getServiceMeter`): `billing_purchase_total{kind,result}`, `billing_activation_seconds{kind}` (histogram, from `confirmed` to `activationDone` — directly measures the spec's ≤60 s target and the 2-minute give-up), `billing_preview_refresh_total`, `billing_api_error_total{code,source}`, `operator_write_total{action,result}`. `renderMetricInventory` test keeps the list honest.
+* Metrics (`getServiceMeter`), all Tier 3 under the Enterprise Platform Observability Standard: `billing_billing_*` (tenant) and `billing_operator_*` (operator): `api_requests_total`, `api_request_duration_seconds`, `purchases_total{kind,outcome}`, `purchase_activation_duration_seconds{kind}` (from `confirmed` to in force: the spec's ≤60 s target and the 2-minute give-up), `billing_operator_writes_total{action,outcome}`. The inventory, rules, dashboards, alerts, SLOs and runbook are in `docs/observability/metrics.md`; `test/unit/metrics` keeps it honest. (Supersedes the first draft's `billing_purchase_total` and others, which were never emitted.)
 * Traces: `traceId` from problem responses is attached to the log event and shown to the user for support.
 * Frontend error rate and `paid_slow` count feed the Commercial on-call dashboard (owner: Commercial team).
 
@@ -701,7 +701,7 @@ Timeout, `NetworkError`, or `5xx` (excluding gateway denies) on a purchase/write
 
 ### 19.2 Local development
 
-`dev:tenant` (5010) and `dev:operator` (5011) serve `remoteEntry.js`; shell `config/remotes*.local.json` entries point at them. A **mock server** `dev/mock-commercial/server.ts` (as `mfe-admin`'s `dev:mock-iam`) implements the happy paths and scripted faults (decline, 3DS, preview stale, collection paused, feature-off 404, slow activation) from the pinned Swagger fixtures, so every screen state is reachable without Stripe or the services (which are not deployed anywhere yet).
+`dev:tenant` (5010) and `dev:operator` (5011) serve `remoteEntry.js`; shell `config/remotes*.local.json` entries point at them. A **mock server** `dev/mock-commercial/server.mjs` (as `mfe-admin`'s `dev:mock-iam`) implements the happy paths and scripted faults (decline, 3DS, preview stale, collection paused, feature-off 404, slow activation) from the pinned Swagger fixtures, so every screen state is reachable without Stripe or the services (which are not deployed anywhere yet).
 
 ### 19.3 CI pipeline
 
@@ -722,7 +722,7 @@ Semantic version per build; each release publishes the manifest entry (`entry`, 
 | Unit | rstest | domain rules (§8.3) incl. table-driven status × action × role × readOnly matrix from spec §10.1; `Money`; `formatResetTime`; idempotency-key lifecycle; `PurchaseTracker` machine (fake clock); `ProblemMapper` alias table; `isHostedUrl` (incl. `javascript:`, userinfo tricks, punycode); poll plans |
 | Component | RTL + happy-dom, `createTestPlatform`, `mockApi` | every page in every state of spec §10.1; dialogs; `PreviewConfirm` stale/expired; meters |
 | Integration | rstest + mock server | whole flows with fake timers: trial→paid return, upgrade, downgrade with blocker, buy seats incl. 3DS-unsupported, add-on with `payment_session`, cancel/resume, reactivate, card update, each operator write incl. conflict and unknown outcome |
-| Contract | `contracts:check`, fixtures | pinned Swagger equals source; every adapter response fixture validates against the generated types; adapter path assertions (tenant prefix, operator prefix, no `/internal/`, no `/webhooks/`); Idempotency-Key present on every `req` route (derived from spec §11 table kept as `test/contract/idem-table.ts`) |
+| Contract | `contracts:check`, fixtures | pinned Swagger equals source; every adapter response fixture validates against the generated types; adapter path assertions (tenant prefix, operator prefix, no `/internal/`, no `/webhooks/`); Idempotency-Key present on every `req` route (derived from spec §11 table kept as `test/contract/adapters.test.ts`) |
 | Browser | Playwright | shell mounts `billing` at `/t/<slug>/billing` and `billing-operator` at `/operator/billing`; deep link survives sign-in and reload; forwarded `/billing?checkout=success` (WS-COM-13); redirect to a stubbed hosted host |
 | A11y | axe-core in Playwright | every route, light/dark, keyboard-only purchase |
 | Security | unit | logger redaction; no `client_secret` in cache or logs; bundle isolation; lint rules |

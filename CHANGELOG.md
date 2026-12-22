@@ -4,12 +4,42 @@ All notable changes are documented here. Format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Changed - 2026-12-21 - CI gate jobs for the required check names
+
+- The branch ruleset requires `Build image (cache)`, `Trivy CVE scan` and `Smoke tests`, which only mfe-admin's single-image pipeline produces; here the matrix reports `... (tenant)` and `... (operator)`, so those three checks stayed "Expected" forever. Three small gate jobs now carry the required names and pass only when both matrix jobs passed. They can go when the ruleset lists the matrix names.
+
+### Added - 2026-12-21 - Logs and traces through the platform SDK
+
+- Structured logs (API faults, purchase outcome, operator writes, a rejected provider URL) and two spans (`billing.purchase.activation`, `billing.operator.write`) go out through `frontend-sdk/logging` and `/tracing`, behind the same telemetry ports as the metrics. Attributes are bounded; no ids, routes or URLs. Listed in `docs/observability/metrics.md`.
+- The architecture test fails on `console.*`, the OpenTelemetry API, beacons and global error hooks, and on reaching the SDK's telemetry subpaths from anywhere but `shared/infrastructure/telemetry`.
+
+### Changed - 2026-12-21 - Use the platform SDK's formatters
+
+- Dates, numbers and amounts are formatted with the SDK's `formatDate`, `formatNumber` and `formatMoney` (through `useFormat` in `shared/presentation/format.ts`), not `Intl` or `toLocale*String`; the domain's own currency formatter is gone. Output is the same in English; a locale change now reaches every figure the way the shell's does.
+- The architecture test fails on a reimplementation of what the SDK provides (display formatting, a second i18n library, `fetch`, a role table, online state, sanitising). ADR 0009 lists what was compared with the SDK and why the rest stays (error mapping, the hosted-URL allow-list, idempotency keys, polling).
+
+### Changed - 2026-12-21 - Frontend Architecture Constitution
+
+- Presentation no longer touches browser storage or `window.location`. Metrics and session storage are ports in `src/shared/application` (`telemetry`, `sessionStore`) with SDK implementations in `src/shared/infrastructure`, wired once in each remote's `App`; `PlanPage` and the route guard use the router's hooks. Behaviour, routes and the `./App` contracts are unchanged.
+- The architecture test now enforces the constitution's layer rules (no SDK storage, metrics, tracing, logging, http, auth or config in presentation; no React, router, SDK or browser API in application and domain; only the two `App`s wire the implementations).
+- `docs/architecture/constitution-assessment.md` (assessment, violations, target diagram, folder plan, dependency cleanup, roadmap) and ADRs 0002 to 0008, including the approved deviations (no Zustand, rstest instead of Vitest, the SDK's i18n, the shell's master CSS until `platform-design-system` exists). The use-case layer is the open item (roadmap phase 2).
+
+### Added - 2026-12-21 - Metrics under the Enterprise Platform Observability Standard
+
+- Both remotes record Tier 3, service-specific metrics through the SDK's `/metrics`: `billing_billing_*` (tenant) and `billing_operator_*` (operator). `purchases_total` and `purchase_activation_duration_seconds` (the spec's 60 s target), and the operator's `writes_total` by action and outcome. No tenant, user or purchase id and no route is a label. API calls are not counted here: the SDK's HTTP client records `platform_web_http_client_*` (Tier 1) for every call by route and remote, so a second counter would duplicate it; a failed call is logged. The registry has no `billing` domain metric and a remote may not emit `platform_*`, so there is no Tier 1 or 2 use.
+- `docs/observability/metrics.md`: inventory, tier rationale, recording rules, alert and SLO proposals, runbook and the rules for changing a metric. CI (`test/unit/metrics`) checks namespace, suffixes, required and prohibited labels, label vocabulary, SDK acceptance and that the inventory matches the code. LLD section 18 points there. No earlier metric was ever emitted, so there is nothing to migrate.
+
 ### Changed - 2026-12-18 - the shell's master CSS, and cards side by side
 
 - The local theme files and the daisyUI plugin are gone: tokens and component classes come from web-shell's master CSS (deploy the shell first). `tailwind.config.js` is the same file in every app.
 - Plan, Usage, Seats, Invoices and Add-ons put their paired cards side by side from `lg` up (subscription and limits, tokens and API requests, payment method and billing contact, packs and purchases).
 - Limit and usage bars use the Tenders gradient (amber near the limit, red over it); cards use the All tenders shadow.
 - Cancel subscription, Reduce seats and Edit contact take their colours from the shell variables (`--shell-danger-bg`, `--shell-info-bg`).
+
+### Changed - 2026-12-21 - AI quota banner
+
+- The `?from=ai-quota` banner now says why AI generation stopped, shows the reset date from `period.end` (UM-T1, never computed here) and the token meter from `resources.llm_tokens`, and offers Buy tokens and Upgrade to a user who may `manage:subscription` (owner, admin); anyone else is told to ask the workspace owner or an admin. It also appears on `/billing/usage` now, not only `/billing` and `/billing/add-ons`.
+- Tests: the banner with and without the parameter, on all three pages, for owner, admin and member, and with usage unreadable; the three deep links as a contract; the banner in the axe browser spec.
 
 ### Added - 2026-12-18 - AI quota entry points
 

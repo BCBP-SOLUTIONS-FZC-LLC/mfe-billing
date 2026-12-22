@@ -4,8 +4,15 @@ import { BrowserRouter, useInRouterContext } from 'react-router-dom'
 import { NsProvider } from '../shared/lib/i18n'
 import { OperatorProviders } from './app/providers/OperatorProviders'
 import { OperatorRoutes } from './app/routes'
+import { setSessionStoreFactory } from '../shared/application/sessionStore'
+import { setTelemetry } from '../shared/application/telemetry'
+import { createSessionStore } from '../shared/infrastructure/storage/sessionStore'
+import { metricsTelemetry } from './infrastructure/telemetry/metrics'
 import './messages'
 import '../shared/styles/index.css'
+
+setSessionStoreFactory(createSessionStore)
+setTelemetry(metricsTelemetry())
 
 export default function App() {
   const inner = (

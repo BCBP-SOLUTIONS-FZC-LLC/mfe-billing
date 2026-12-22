@@ -2,7 +2,7 @@
 
 This document describes the structure, dependency direction, runtime flows, state, error handling, security and deployment of `mfe-billing`. The design rationale and every requirement ID live in the LLD ([`docs/lld/mfe-billing-lld.md`](docs/lld/mfe-billing-lld.md)); screen behaviour and copy live in the product spec (`commercial-product-screen-spec.md`). This file describes what the code **is**, and says where it differs from the LLD.
 
-`mfe-billing` is a **private Rsbuild application** (Node.js 22+, React 19, React Router 7, TanStack Query 5, Tailwind 4 + daisyUI 5) built on the platform SDK (`@bcbp-solutions-fzc-llc/frontend-sdk` `1.0.0-alpha.11`). It is not a standalone app. It builds **two Module Federation remotes from one codebase**, which [web-shell](https://github.com/BCBP-SOLUTIONS-FZC-LLC/web-shell) mounts:
+`mfe-billing` is a **private Rsbuild application** (Node.js 22+, React 19, React Router 7, TanStack Query 5, Tailwind 4 + daisyUI 5) built on the platform SDK (`@bcbp-solutions-fzc-llc/frontend-sdk` `1.0.0-alpha.12`). It is not a standalone app. It builds **two Module Federation remotes from one codebase**, which [web-shell](https://github.com/BCBP-SOLUTIONS-FZC-LLC/web-shell) mounts:
 
 | Remote | Build | Mounted by the shell at | For |
 |---|---|---|---|

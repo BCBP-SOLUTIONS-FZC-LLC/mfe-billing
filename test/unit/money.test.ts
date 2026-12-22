@@ -1,16 +1,11 @@
 import { describe, expect, it } from '@rstest/core'
-import { formatMoney, fromWire, money, parseMajor } from '../../src/shared/domain/money'
+import { fromWire, money, parseMajor } from '../../src/shared/domain/money'
 
 describe('Money', () => {
   it('rejects floats and bad currency codes', () => {
     expect(() => money(10.5, 'USD')).toThrow(TypeError)
     expect(() => money(10, 'usd')).toThrow(TypeError)
     expect(() => money(10, 'US')).toThrow(TypeError)
-  })
-  it('formats minor units by the currency digits (formatting only)', () => {
-    expect(formatMoney(money(39800, 'USD'), 'en')).toBe('$398.00')
-    expect(formatMoney(money(500, 'JPY'), 'en')).toContain('500')
-    expect(formatMoney(money(1234, 'KWD'), 'en')).toContain('1.234')
   })
   it('reads wire money defensively', () => {
     expect(fromWire(undefined)).toBeUndefined()

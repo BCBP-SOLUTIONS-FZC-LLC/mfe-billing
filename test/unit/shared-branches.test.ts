@@ -4,7 +4,7 @@ import { AbortedError, NetworkError, ProblemError, TimeoutError } from '@bcbp-so
 import { toAppError } from '../../src/shared/infrastructure/api/problem'
 import { errorMessage, pickKey } from '../../src/shared/lib/errorMessage'
 import { startPolling, type PollEnv } from '../../src/shared/lib/polling'
-import { formatMoney, minorDigits, money } from '../../src/shared/domain/money'
+import { minorDigits, money } from '../../src/shared/domain/money'
 import { hostedAllowList, redirectToProvider, toHostedUrl } from '../../src/shared/lib/hostedRedirect'
 import type { AppError } from '../../src/shared/domain/errors'
 
@@ -158,12 +158,6 @@ describe('money', () => {
     expect(minorDigits('CLP')).toBe(0)
     expect(minorDigits('OMR')).toBe(3)
     expect(minorDigits('CHF')).toBe(2)
-  })
-  it('formats by locale and defaults to English', () => {
-    expect(formatMoney(money(2300, 'USD'))).toBe('$23.00')
-    expect(formatMoney(money(2300, 'USD'), 'de')).toMatch(/23,00/)
-    expect(formatMoney(money(500, 'JPY'))).toBe('¥500')
-    expect(formatMoney(money(1500, 'KWD'))).toMatch(/1\.500/)
   })
   it('rejects a currency that is not three capital letters', () => {
     expect(() => money(1, 'usd')).toThrow(TypeError)

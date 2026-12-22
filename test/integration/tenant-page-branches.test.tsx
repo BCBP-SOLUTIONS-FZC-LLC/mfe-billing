@@ -77,11 +77,8 @@ describe('PlanPage: the trial card and the buttons', () => {
     expect(await screen.findByRole('list', { name: 'Plans' })).toBeInTheDocument()
   })
   it('?change opens the plan dialog straight away', async () => {
-    window.history.replaceState({}, '', '/?change=1')
-    try {
-      plan({ 'billing.getSubscription': subscription() })
-      expect(await screen.findByRole('list', { name: 'Plans' })).toBeInTheDocument()
-    } finally { window.history.replaceState({}, '', '/') }
+    plan({ 'billing.getSubscription': subscription() }, '/billing?change=1')
+    expect(await screen.findByRole('list', { name: 'Plans' })).toBeInTheDocument()
   })
   it('read-only: Reactivate stays usable, the others are disabled', async () => {
     startPlatform({ context: READ_ONLY as never })

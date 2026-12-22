@@ -1,21 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
-import { useLocale } from '@bcbp-solutions-fzc-llc/frontend-sdk/react'
 import { useMsg } from '../../../shared/lib/i18n'
 import { Dialog } from '../../../shared/presentation/components/Dialog'
 import { PreviewConfirm } from '../../../shared/presentation/components/PreviewConfirm'
 import { ProblemPanel } from '../../../shared/presentation/components/ProblemPanel'
 import { Money } from '../../../shared/presentation/components/Money'
-import { formatMoney } from '../../../shared/domain/money'
 import { intentKeys } from '../../../shared/domain/idempotency'
 import { clampBuySeats } from '../../domain/rules'
 import type { Purchase, SeatPreview } from '../../domain/types'
 import { PurchaseTracker } from '../components/PurchaseTracker'
 import { useServices } from '../features/services'
 import { useCommand } from '../features/useCommand'
+import { useFormat } from '../../../shared/presentation/format'
 
 export function BuySeatsDialog({ open, onClose, licensed, initial = 1, hostedAllowList }: { open: boolean; onClose: () => void; licensed: number; initial?: number; hostedAllowList?: readonly string[] }) {
   const t = useMsg()
-  const { locale } = useLocale()
+  const f = useFormat()
   const { billing } = useServices()
   const [n, setN] = useState(clampBuySeats(initial, licensed))
   const [preview, setPreview] = useState<SeatPreview | undefined>()
@@ -28,7 +27,7 @@ export function BuySeatsDialog({ open, onClose, licensed, initial = 1, hostedAll
   async function fetchPreview(refreshing = false) {
     const p = await load.run(() => billing.previewSeats(n))
     if (!p) return
-    setChanged(refreshing && preview && p.amountDueNow.amountMinor !== preview.amountDueNow.amountMinor ? t('preview.amountChanged', { amount: formatMoney(p.amountDueNow, locale) }) : undefined)
+    setChanged(refreshing && preview && p.amountDueNow.amountMinor !== preview.amountDueNow.amountMinor ? t('preview.amountChanged', { amount: f.money(p.amountDueNow) }) : undefined)
     setPreview(p)
   }
   useEffect(() => {
@@ -63,7 +62,7 @@ export function BuySeatsDialog({ open, onClose, licensed, initial = 1, hostedAll
           {preview && (
             <PreviewConfirm
               {...(preview.expiresAt ? { expiresAt: preview.expiresAt } : {})}
-              confirmLabel={t('seats.confirmPay', { amount: formatMoney(preview.amountDueNow, locale) })}
+              confirmLabel={t('seats.confirmPay', { amount: f.money(preview.amountDueNow) })}
               busy={buy.busy}
               onConfirm={() => void confirm()}
               onRefresh={() => void fetchPreview(true)}
@@ -71,7 +70,7 @@ export function BuySeatsDialog({ open, onClose, licensed, initial = 1, hostedAll
             >
               <p>{t('seats.seatsBeforeAfter', { before: preview.seatsBefore, after: preview.seatsAfter })}</p>
               <p>{t('seats.dueNow')} <Money value={preview.amountDueNow} /></p>
-              {preview.deferredAmount && preview.deferredAmount.amountMinor > 0 && <p>{t('seats.deferred', { amount: formatMoney(preview.deferredAmount, locale) })}</p>}
+              {preview.deferredAmount && preview.deferredAmount.amountMinor > 0 && <p>{t('seats.deferred', { amount: f.money(preview.deferredAmount) })}</p>}
               {preview.nextRenewalAmount && <p>{t('seats.nextRenewal')} <Money value={preview.nextRenewalAmount} /></p>}
             </PreviewConfirm>
           )}

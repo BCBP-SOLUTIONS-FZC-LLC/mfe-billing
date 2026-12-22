@@ -3,8 +3,10 @@
 // and an outcome that is never resent automatically.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useBeforeAuthRedirect, useStepUp } from '@bcbp-solutions-fzc-llc/frontend-sdk/react'
-import { storage } from '@bcbp-solutions-fzc-llc/frontend-sdk/storage'
 import { useMsg } from '../../../shared/lib/i18n'
+import { sessionStore } from '../../../shared/application/sessionStore'
+import { failureOutcome } from '../../../shared/application/telemetry'
+import { operatorTelemetry, type OperatorAction } from '../../application/telemetry'
 import { Dialog } from '../../../shared/presentation/components/Dialog'
 import { ProblemPanel } from '../../../shared/presentation/components/ProblemPanel'
 import { intentKeys, type IdempotencyKey } from '../../../shared/domain/idempotency'
@@ -24,8 +26,8 @@ export interface Field {
 export type Values = Readonly<Record<string, string>>
 
 export interface ActionDialogProps<R> {
-  /** Stable id used for the step-up policy and the draft key, e.g. 'invoice.refund'. */
-  readonly action: string
+  /** Stable id used for the step-up policy, the draft key and the write metric, e.g. 'invoice.refund'. */
+  readonly action: OperatorAction
   readonly title: string
   readonly open: boolean
   readonly onClose: () => void
@@ -42,7 +44,7 @@ export interface ActionDialogProps<R> {
   readonly platform?: boolean
 }
 
-const drafts = () => storage('billing-operator', { area: 'session' })
+const drafts = () => sessionStore('billing-operator')
 const UNKNOWN: AppError = { code: 'UNKNOWN', status: 0, fields: [], ext: {}, source: 'unknown' }
 
 export function ActionDialog<R>(p: ActionDialogProps<R>) {
@@ -87,11 +89,14 @@ export function ActionDialog<R>(p: ActionDialogProps<R>) {
     try {
       // Same input => same key, so an explicit "Try again" replays instead of acting twice.
       const key = keys.current.for(JSON.stringify([values, reason.trim()]))
-      const r = await p.run(values, reason.trim(), key)
+      const r = await operatorTelemetry().span('billing.operator.write', () => p.run(values, reason.trim(), key), { action: p.action })
+      operatorTelemetry().operatorWriteFinished({ action: p.action, outcome: 'success' })
       setDone(true)
       p.onDone?.(r)
     } catch (e) {
-      setError(isApiFailure(e) ? e.app : UNKNOWN)
+      const app = isApiFailure(e) ? e.app : UNKNOWN
+      operatorTelemetry().operatorWriteFinished({ action: p.action, outcome: isUnknownOutcome(app) ? 'error' : failureOutcome(app.status), code: app.code })
+      setError(app)
     } finally {
       setBusy(false)
     }

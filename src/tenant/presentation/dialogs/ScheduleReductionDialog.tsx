@@ -1,5 +1,4 @@
 import { useRef, useState } from 'react'
-import { useLocale } from '@bcbp-solutions-fzc-llc/frontend-sdk/react'
 import { useMsg } from '../../../shared/lib/i18n'
 import { Dialog } from '../../../shared/presentation/components/Dialog'
 import { ProblemPanel } from '../../../shared/presentation/components/ProblemPanel'
@@ -8,10 +7,11 @@ import type { ScheduledReduction, Subscription } from '../../domain/types'
 import { useServices } from '../features/services'
 import { invalidateBilling, useQueryClient, useTenantId } from '../features/queries'
 import { useCommand } from '../features/useCommand'
+import { useFormat } from '../../../shared/presentation/format'
 
 export function ScheduleReductionDialog({ open, onClose, sub }: { open: boolean; onClose: () => void; sub: Subscription }) {
   const t = useMsg()
-  const { locale } = useLocale()
+  const f = useFormat()
   const { billing } = useServices()
   const qc = useQueryClient()
   const tid = useTenantId()
@@ -28,7 +28,7 @@ export function ScheduleReductionDialog({ open, onClose, sub }: { open: boolean;
       invalidateBilling(qc, tid)
     }
   }
-  const eff = (iso?: string) => (iso ? new Date(iso).toLocaleDateString(locale) : '')
+  const eff = (iso?: string) => (iso ? f.date(iso) : '')
   return (
     <Dialog title={t('reduction.title')} open={open} onClose={() => { setDone(undefined); keys.current.reset(); onClose() }}>
       {done ? (

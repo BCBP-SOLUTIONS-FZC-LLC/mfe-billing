@@ -1,5 +1,4 @@
-import { Link } from 'react-router-dom'
-import { useLocale } from '@bcbp-solutions-fzc-llc/frontend-sdk/react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useMsg } from '../../../shared/lib/i18n'
 import { LimitMeter } from '../../../shared/presentation/components/LimitMeter'
 import { Money } from '../../../shared/presentation/components/Money'
@@ -13,15 +12,18 @@ import { ChangePlanDialog } from '../dialogs/ChangePlanDialog'
 import { CancelResumeDialogs } from '../dialogs/CancelResumeDialogs'
 import { useState } from 'react'
 import { AiQuotaBanner } from '../components/AiQuotaBanner'
+import { useFormat } from '../../../shared/presentation/format'
 
 export function PlanPage() {
+  const f = useFormat()
   const t = useMsg()
   const sub = useSubscription()
   const ent = useEntitlements()
   const usage = useUsage()
   const seats = useSeatUsage()
   const info = useTenantInfo()
-  const [changeOpen, setChangeOpen] = useState(() => new URLSearchParams(window.location.search).has('change'))
+  const [params] = useSearchParams()
+  const [changeOpen, setChangeOpen] = useState(() => params.has('change'))
   const [cancelOpen, setCancelOpen] = useState<'cancel' | 'resume' | undefined>()
   const s = sub.data
   return (
@@ -55,8 +57,8 @@ export function PlanPage() {
               ) : (
                 <ul className="space-y-4">
                   {buildLimitRows(e, usage.data, seats.data, s?.licensedSeats).map((r) => (
-                    <li key={r.key}>{r.kind === 'text' ? <div className="flex justify-between"><span className="font-medium">{t(`limit.${r.key}`)}</span><span>{t(`limit.value.${r.text}`) === `limit.value.${r.text}` ? String(r.text) : t(`limit.value.${r.text}`)}</span></div> : r.kind === 'rate' ? <div className="flex justify-between"><span className="font-medium">{t(`limit.${r.key}`)}</span><span>{r.limit === null ? t('meter.unlimited') : t('limit.perSecond', { n: r.limit ?? 0 })}</span></div> : r.used !== undefined && r.limit !== undefined ? <LimitMeter label={t(`limit.${r.key}`)} used={r.used} limit={r.limit} /> : <div className="flex justify-between"><span className="font-medium">{t(`limit.${r.key}`)}</span><span>{r.limit === null ? t('meter.unlimited') : r.limit === undefined ? '—' : new Intl.NumberFormat().format(r.limit)}</span></div>}
-                      {r.addon ? <p className="text-sm text-aura-muted">{t('limit.baseAndAddon', { base: r.base === null || r.base === undefined ? '∞' : new Intl.NumberFormat().format(r.base), addon: new Intl.NumberFormat().format(r.addon) })}</p> : null}
+                    <li key={r.key}>{r.kind === 'text' ? <div className="flex justify-between"><span className="font-medium">{t(`limit.${r.key}`)}</span><span>{t(`limit.value.${r.text}`) === `limit.value.${r.text}` ? String(r.text) : t(`limit.value.${r.text}`)}</span></div> : r.kind === 'rate' ? <div className="flex justify-between"><span className="font-medium">{t(`limit.${r.key}`)}</span><span>{r.limit === null ? t('meter.unlimited') : t('limit.perSecond', { n: r.limit ?? 0 })}</span></div> : r.used !== undefined && r.limit !== undefined ? <LimitMeter label={t(`limit.${r.key}`)} used={r.used} limit={r.limit} /> : <div className="flex justify-between"><span className="font-medium">{t(`limit.${r.key}`)}</span><span>{r.limit === null ? t('meter.unlimited') : r.limit === undefined ? '—' : f.number(r.limit)}</span></div>}
+                      {r.addon ? <p className="text-sm text-aura-muted">{t('limit.baseAndAddon', { base: r.base === null || r.base === undefined ? '∞' : f.number(r.base), addon: f.number(r.addon) })}</p> : null}
                     </li>
                   ))}
                 </ul>
@@ -73,8 +75,8 @@ export function PlanPage() {
 
 function SubscriptionCard({ sub }: { sub: Subscription }) {
   const t = useMsg()
-  const { locale } = useLocale()
-  const d = (iso?: string) => (iso ? new Date(iso).toLocaleDateString(locale) : '—')
+  const f = useFormat()
+  const d = (iso?: string) => (iso ? f.date(iso) : '—')
   return (
     <dl className="grid grid-cols-2 gap-2" data-testid="subscription-card">
       <dt>{t('plan.plan')}</dt><dd className="flex items-center gap-2"><span className="font-medium capitalize">{sub.plan ?? '—'}</span><StatusChip status={sub.status} autoRenew={sub.autoRenew} {...(sub.currentPeriodEnd ? { endsOn: sub.currentPeriodEnd } : {})} /></dd>
